@@ -1,0 +1,433 @@
+// Funkelhain Online: Login (Firebase Auth), Spielstand (Firestore), Farm-Server (Realtime Database)
+import { firebaseConfig } from './firebase-config.js';
+
+const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
+const MAX_PLAYERS = 20, MAX_SERVERS = 50;
+const SYNC_NORMAL = 15000, SYNC_URGENT = 800, BACKUP_EVERY = 300000;
+
+const NET = window.NET = {
+  user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
+};
+
+/* ---------- Oberfläche ---------- */
+const css = document.createElement('style');
+css.textContent = `
+#auth{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(29,22,50,.8);z-index:10;overflow:auto;padding:12px}
+#auth .card{background:#fff6e0;border:4px solid #2b1d2e;border-radius:20px;padding:18px;width:min(340px,100%);max-height:100%;overflow:auto;color:#2b1d2e;text-align:center}
+#auth h1{font-size:30px;color:#ffc83d;-webkit-text-stroke:6px #2b1d2e;paint-order:stroke fill;margin-bottom:10px}
+#auth input,#auth button{width:100%;font:bold 16px "Trebuchet MS",system-ui,sans-serif;border:3px solid #2b1d2e;border-radius:12px;padding:10px;margin-top:8px}
+#auth input{background:#fff;-webkit-user-select:text;user-select:text;touch-action:auto}
+#auth button{cursor:pointer;background:#8fe27a;color:#2b1d2e}
+#auth button.alt{background:#bfe6ff}
+#auth button.link{background:none;border:0;text-decoration:underline;font-size:13px;padding:4px}
+#auth p{font-size:13px;margin-top:8px;min-height:16px}
+#auth .err{color:#c0262f;font-weight:bold}`;
+document.head.appendChild(css);
+const box = document.createElement('div'); box.id = 'auth'; document.body.appendChild(box);
+const $ = s => box.querySelector(s);
+function screen(html) { box.style.display = 'flex'; box.innerHTML = `<div class="card"><h1>FUNKELHAIN</h1>${html}<p class="err" id="err"></p></div>`; }
+function hide() { box.style.display = 'none'; box.innerHTML = ''; }
+const err = m => { const e = $('#err'); if (e) e.textContent = m; };
+const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+
+const ERRORS = {
+  'auth/invalid-credential': 'E-Mail oder Passwort ist falsch.',
+  'auth/email-already-in-use': 'Diese E-Mail ist schon registriert.',
+  'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen.',
+  'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig.',
+  'auth/popup-closed-by-user': 'Google-Anmeldung abgebrochen.',
+  'auth/popup-blocked': 'Der Browser hat das Google-Fenster blockiert.',
+  'auth/unauthorized-domain': 'Diese Domain ist in Firebase noch nicht freigegeben.',
+  'auth/operation-not-allowed': 'Diese Anmeldeart ist in Firebase nicht aktiviert.',
+  'auth/network-request-failed': 'Keine Internetverbindung.',
+};
+const nice = e => ERRORS[e.code] || ('Fehler: ' + (e.code || e.message));
+
+function guestScreen(msg) {
+  screen(`<p>${msg}</p><button id="guest">Als Gast spielen</button><p>Gast-Fortschritt bleibt nur in diesem Browser.</p>`);
+  on('#guest', hide);
+}
+
+/* ---------- Start ---------- */
+let A, S, R, auth, fs, db;
+async function boot() {
+  if (firebaseConfig.apiKey.startsWith('HIER')) return guestScreen('Online ist noch nicht eingerichtet (firebase-config.js).');
+  screen('<p>Verbinde...</p>');
+  try {
+    const [app, a, s, r] = await Promise.all(['app', 'auth', 'firestore', 'database'].map(n => import(`${V}firebase-${n}.js`)));
+    A = a; S = s; R = r;
+    const fb = app.initializeApp(firebaseConfig);
+    auth = A.getAuth(fb); fs = S.getFirestore(fb); db = R.getDatabase(fb);
+  } catch (e) { console.error(e); return guestScreen('Firebase ist gerade nicht erreichbar.'); }
+  A.onAuthStateChanged(auth, user => {
+    if (user && !NET.user) { NET.user = user; loadAccount().catch(loadFailed); }
+    else if (!user && NET.user) location.reload();
+    else if (!user) loginScreen();
+  });
+}
+
+function loginScreen() {
+  screen(`<button id="google" class="alt">Mit Google anmelden</button>
+    <input id="mail" type="email" placeholder="E-Mail" autocomplete="email">
+    <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password">
+    <button id="login">Anmelden</button><button id="register" class="alt">Neues Konto erstellen</button>
+    <button id="reset" class="link">Passwort vergessen?</button><button id="guest" class="link">Als Gast spielen (ohne Cloud)</button>`);
+  const mail = () => $('#mail').value.trim(), pw = () => $('#pw').value;
+  const run = p => { err(''); p.catch(e => err(nice(e))); };
+  on('#google', () => run(A.signInWithPopup(auth, new A.GoogleAuthProvider())));
+  on('#login', () => run(A.signInWithEmailAndPassword(auth, mail(), pw())));
+  on('#register', () => run(A.createUserWithEmailAndPassword(auth, mail(), pw())));
+  on('#reset', () => run(A.sendPasswordResetEmail(auth, mail()).then(() => err('Falls das Konto existiert, kommt gleich eine E-Mail.'))));
+  on('#guest', hide);
+}
+
+function loadFailed(e) {
+  console.error(e);
+  // Wichtig: Bei Ladefehlern NIE mit leerem Stand starten, sonst würde er den echten überschreiben.
+  screen(`<p>Dein Spielstand konnte nicht geladen werden. Es wurde nichts verändert.</p><button id="retry">Erneut versuchen</button><button id="out" class="link">Abmelden</button>`);
+  err(nice(e));
+  on('#retry', () => location.reload());
+  on('#out', () => A.signOut(auth));
+}
+
+function askName(suggestion) {
+  return new Promise(resolve => {
+    screen(`<p>Wie soll dein Held heißen?</p><input id="name" maxlength="16" placeholder="3 bis 16 Zeichen"><button id="ok">Los gehts</button>`);
+    $('#name').value = suggestion;
+    on('#ok', () => {
+      const n = $('#name').value.trim().replace(/\s+/g, ' ');
+      if (!/^[\p{L}\p{N} _-]{3,16}$/u.test(n)) return err('3 bis 16 Buchstaben, Zahlen, Leerzeichen, _ oder -');
+      resolve(n);
+    });
+  });
+}
+
+/* ---------- Speichersystem ---------- */
+const sessionId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const stable = v => Array.isArray(v) ? '[' + v.map(stable).join(',') + ']'
+  : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}'
+  : JSON.stringify(v);
+function checksum(data) { let h = 2166136261; for (const c of stable(data)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); }
+// Werte vereinheitlichen (ganze Zahlen, keine undefined)
+function clean(o) {
+  const d = JSON.parse(JSON.stringify(o));
+  for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword']) d[k] = Math.max(0, Math.round(d[k] || 0));
+  return d;
+}
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT]);
+const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0 });
+
+let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = false, busy = false,
+  timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0;
+
+function writeLocal() {
+  try { localStorage.setItem(localKey, JSON.stringify({ sid: sessionId, rev: baseRev, dirty, data: current, checksum: checksum(current) })); }
+  catch (e) { console.warn('Lokale Sicherung fehlgeschlagen', e); }
+}
+function readLocal() {
+  try { const l = JSON.parse(localStorage.getItem(localKey)); return l && l.data && checksum(l.data) === l.checksum ? l : null; }
+  catch { return null; }
+}
+function schedule(ms) {
+  const at = Date.now() + ms;
+  if (timer && due <= at) return;
+  clearTimeout(timer); due = at; timer = setTimeout(push, ms);
+}
+
+NET.save = function (raw) {
+  if (!NET.ready || locked || !raw.cls) return;
+  const data = clean(raw);
+  current = data;
+  const base = syncedData;
+  const urgent = !base || itemKey(data) !== itemKey(base);
+  const changed = !base || progressKey(data) !== progressKey(base) || Date.now() - lastFull > 60000;
+  if (changed) dirty = true;
+  writeLocal(); // 1. sofort lokal sichern
+  if (dirty) schedule(urgent ? SYNC_URGENT : SYNC_NORMAL); // 2. dann in die Cloud
+};
+
+async function push() {
+  clearTimeout(timer); timer = null; due = Infinity;
+  if (busy || locked || !dirty || !current) { if (busy && dirty) schedule(1000); return; }
+  busy = true; NET.status = 'Speichert...';
+  const data = current, sum = checksum(data), backupDue = Date.now() - lastBackup > BACKUP_EVERY;
+  try {
+    const newRev = await S.runTransaction(fs, async tx => {
+      const snap = await tx.get(userRef), d = snap.data();
+      if (d.sessionId !== sessionId) throw Object.assign(new Error('Sitzung'), { code: 'game/session' });
+      // Nur die aktive Sitzung speichert. Eine höhere Revision ist hier ein eigener, unbestätigter Schreibvorgang.
+      if (d.rev < baseRev) throw Object.assign(new Error('Konflikt'), { code: 'game/conflict' });
+      if (d.rev > baseRev && d.checksum === sum) return d.rev;
+      const rev = d.rev + 1;
+      tx.set(userRef, { schema: 1, rev, name: NET.name, sessionId, updatedAt: S.serverTimestamp(), data, checksum: sum });
+      if (backupDue) tx.set(S.doc(userRef, 'backups', 'b' + (Math.floor(Date.now() / BACKUP_EVERY) % 12)), { rev, data, checksum: sum, createdAt: S.serverTimestamp() });
+      return rev;
+    });
+    baseRev = newRev;
+    // 3. Gegenprüfung: wirklich vom Server zurücklesen
+    const check = (await S.getDocFromServer(userRef)).data();
+    if (!check || check.rev < newRev || (check.rev === newRev && checksum(check.data) !== sum)) throw new Error('Prüfung fehlgeschlagen');
+    syncedData = data; lastFull = Date.now(); fails = 0; if (backupDue) lastBackup = Date.now();
+    dirty = current !== data && progressKey(current) !== progressKey(data);
+    writeLocal();
+    NET.status = 'Gespeichert';
+    if (dirty) schedule(SYNC_NORMAL);
+  } catch (e) {
+    console.warn('Speichern:', e);
+    if (e.code === 'game/session') return lock('Du bist auf einem anderen Gerät oder Tab angemeldet.');
+    if (e.code === 'game/conflict') return lock('Der Spielstand in der Cloud ist neuer. Bitte neu laden.');
+    if (e.code === 'permission-denied') return lock('Speichern wurde abgelehnt. Bitte neu laden.');
+    NET.status = 'Offline: lokal gesichert';
+    schedule(Math.min(60000, 2000 * 2 ** fails++));
+  } finally { busy = false; }
+}
+
+function lock(msg) {
+  if (locked) return;
+  locked = true; NET.ready = false; NET.status = 'Gestoppt';
+  abandonServer();
+  screen(`<p>${msg}</p><button id="reload">Hier weiterspielen</button>`);
+  on('#reload', () => location.reload());
+}
+
+async function loadBackup() {
+  const all = await S.getDocs(S.collection(userRef, 'backups'));
+  return all.docs.map(d => d.data()).filter(b => checksum(b.data) === b.checksum).sort((a, b) => b.rev - a.rev)[0];
+}
+
+async function loadAccount() {
+  screen('<p>Lade deinen Spielstand...</p>');
+  const uid = NET.user.uid;
+  userRef = S.doc(fs, 'users', uid);
+  localKey = 'funkelhain-cloud-' + uid;
+  let snap = await S.getDocFromServer(userRef);
+  const previousSession = snap.exists() ? snap.data().sessionId : null;
+  if (!snap.exists()) {
+    const name = await askName((NET.user.displayName || '').split(' ')[0].slice(0, 16));
+    await S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() });
+  } else {
+    // Sitzung übernehmen: das alte Gerät darf ab jetzt nicht mehr speichern
+    await S.updateDoc(userRef, { sessionId, updatedAt: S.serverTimestamp() });
+  }
+  snap = await S.getDocFromServer(userRef);
+  const cloud = snap.data(), local = readLocal();
+  NET.name = cloud.name; baseRev = cloud.rev;
+
+  let data = cloud.data || null, repaired = false;
+  if (data && checksum(data) !== cloud.checksum) {
+    const b = await loadBackup();
+    if (!b) throw new Error('Spielstand beschädigt, keine Sicherung gefunden');
+    data = b.data; repaired = true;
+  }
+  if (local && local.dirty) {
+    // lokal ist neuer: gleiche Revision, oder die Cloud wurde zuletzt von genau diesem Browser geschrieben
+    if (local.rev === cloud.rev || (local.rev < cloud.rev && local.sid === previousSession)) { data = local.data; repaired = true; }
+    else if (local.rev < cloud.rev) { // Konflikt: Cloud gewinnt, lokale Kopie aufheben
+      await S.setDoc(S.doc(userRef, 'backups', 'conflict'), { rev: local.rev, data: local.data, checksum: local.checksum, createdAt: S.serverTimestamp() });
+    }
+  }
+  if (!data) { // neues Konto: vorhandenen Gaststand übernehmen
+    try { const g = JSON.parse(localStorage.getItem('funkelhain-v1')); if (g && g.cls) { data = clean(g); repaired = true; localStorage.removeItem('funkelhain-v1'); } } catch { /* kein Gaststand */ }
+  }
+
+  window.applyData(data);
+  current = data; syncedData = repaired ? null : data; dirty = repaired;
+  lastFull = Date.now(); NET.ready = true; NET.status = 'Gespeichert';
+  if (data) writeLocal();
+  if (repaired) schedule(100);
+
+  S.onSnapshot(userRef, s => { if (!s.metadata.hasPendingWrites && s.exists() && s.data().sessionId !== sessionId) lock('Du bist auf einem anderen Gerät oder Tab angemeldet.'); });
+  hide();
+  joinServer().catch(e => { console.error(e); NET.status = 'Server nicht erreichbar'; });
+  listenSocial();
+}
+
+NET.logout = async function () {
+  window.save();
+  NET.status = 'Speichert...';
+  for (let i = 0; i < 20 && dirty && !locked; i++) { await push(); await new Promise(r => setTimeout(r, 300)); }
+  if (dirty && !locked) { window.say('Noch nicht in der Cloud. Prüfe dein Internet.'); return; }
+  await leaveServer();
+  await A.signOut(auth);
+};
+
+addEventListener('visibilitychange', () => { if (document.hidden && NET.ready) { window.save(); push(); } });
+addEventListener('online', () => { if (dirty) schedule(100); });
+addEventListener('beforeunload', e => { if (NET.ready) window.save(); if (dirty && !locked) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- Farm-Server ---------- */
+const players = new Map();
+let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, atkCount = 0, wasAtk = false;
+const r = p => R.ref(db, p);
+
+function publicState() {
+  const P = window.P_();
+  const atk = P.atk > 0;
+  if (atk && !wasAtk) atkCount = (atkCount + 1) % 1000000;
+  wasAtk = atk;
+  return { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
+    x: Math.round(P.x), y: Math.round(P.y), fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount };
+}
+
+// Voller Server zuerst: der mit den meisten Spielern, der noch Platz hat
+async function claimSlot() {
+  const all = (await R.get(r('slots'))).val() || {};
+  const count = id => Object.keys(all[id] || {}).length;
+  // Eigene Reste (anderes Gerät, abgestürzter Tab) zuerst freigeben
+  for (const [id, slots] of Object.entries(all)) for (const [key, v] of Object.entries(slots)) {
+    if (v !== NET.user.uid) continue;
+    await R.remove(r(`players/${id}/${v}`)).catch(() => {});
+    await R.remove(r(`slots/${id}/${key}`)).catch(() => {});
+    delete slots[key];
+  }
+  const ids = Array.from({ length: MAX_SERVERS }, (_, i) => 'farm-' + (i + 1));
+  const order = ids.filter(id => count(id) < MAX_PLAYERS).sort((a, b) => count(b) - count(a));
+  for (const id of order) {
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const key = 's' + i;
+      if (all[id] && all[id][key]) continue;
+      try {
+        const res = await R.runTransaction(r(`slots/${id}/${key}`), v => (v === null || v === NET.user.uid) ? NET.user.uid : undefined, { applyLocally: false });
+        if (res.committed) return { id, key };
+      } catch { /* Platz war schneller weg */ }
+    }
+  }
+  throw new Error('Alle Server sind voll');
+}
+
+async function joinServer() {
+  if (joining || locked) return;
+  joining = true;
+  try {
+    await leaveServer();
+    const found = await claimSlot();
+    NET.serverId = found.id; slot = found.key;
+    const slotRef = r(`slots/${found.id}/${slot}`), meRef = r(`players/${found.id}/${NET.user.uid}`);
+    // Falls die Verbindung abbricht, räumt Firebase selbst auf (Spieler vor Platz!)
+    await R.onDisconnect(meRef).remove();
+    await R.onDisconnect(slotRef).remove();
+    lastSent = publicState();
+    await R.set(meRef, lastSent);
+    const list = r(`players/${found.id}`);
+    const upsert = snap => {
+      if (snap.key === NET.user.uid) return;
+      const v = snap.val(), old = players.get(snap.key);
+      players.set(snap.key, { ...(old || { rx: v.x, ry: v.y, walk: 0, atk: 0, seen: v.a }), ...v, uid: snap.key });
+    };
+    unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
+      players.delete(s.key);
+      if (s.key === NET.user.uid && NET.online && !locked && !joining) setTimeout(() => joinServer().catch(e => console.warn(e)), 1000);
+    })];
+    NET.online = true;
+    sendTimer = setInterval(() => {
+      const now = publicState(), diff = {};
+      for (const k in now) if (now[k] !== lastSent[k]) diff[k] = now[k];
+      if (Object.keys(diff).length) { Object.assign(lastSent, diff); R.update(meRef, diff).catch(e => console.warn(e)); }
+    }, 150);
+  } finally { joining = false; }
+}
+
+// Anderes Gerät hat übernommen: nichts mehr anfassen, was jetzt ihm gehören könnte
+function abandonServer() {
+  clearInterval(sendTimer); unsub.forEach(u => u()); unsub = []; players.clear(); NET.online = false;
+  if (!NET.serverId) return;
+  Promise.all([`players/${NET.serverId}/${NET.user.uid}`, `slots/${NET.serverId}/${slot}`].map(p => R.onDisconnect(r(p)).cancel()))
+    .finally(() => R.goOffline(db));
+}
+
+async function leaveServer() {
+  NET.online = false;
+  if (NET.user) await leaveLobby().catch(() => {});
+  clearInterval(sendTimer); unsub.forEach(u => u()); unsub = []; players.clear();
+  if (NET.serverId && slot) {
+    const me = r(`players/${NET.serverId}/${NET.user.uid}`), s = r(`slots/${NET.serverId}/${slot}`);
+    try { await R.remove(me); await R.remove(s); } catch { /* onDisconnect räumt auf */ }
+  }
+  NET.online = false; NET.serverId = null; slot = null;
+}
+
+NET.others = () => [...players.values()];
+
+/* ---------- Einladungen & Lobby ---------- */
+let lobbyUnsub = null;
+function listenSocial() {
+  const mine = r('invites/' + NET.user.uid);
+  const show = s => { NET.pending = { from: s.key, ...s.val(), seenAt: Date.now() }; };
+  R.onChildAdded(mine, show); R.onChildChanged(mine, show);
+  R.onChildRemoved(mine, s => { if (NET.pending && NET.pending.from === s.key) NET.pending = null; });
+  // Nach Verbindungsabbruch neu einem Server beitreten
+  let wasOffline = false, wasConnected = false;
+  R.onValue(r('.info/connected'), s => {
+    if (!s.val()) { if (wasConnected) { wasOffline = true; NET.online = false; } return; }
+    wasConnected = true;
+    if (wasOffline) { wasOffline = false; joinServer().catch(e => console.error(e)); }
+  });
+  watchLobby(NET.user.uid);
+}
+
+function watchLobby(owner) {
+  if (lobbyUnsub) lobbyUnsub();
+  lobbyUnsub = R.onValue(r('lobbies/' + owner), s => {
+    const v = s.val() || {}, seats = {};
+    for (const k of [1, 2, 3]) if (v.seats && v.seats[k]) seats[k] = v.seats[k];
+    NET.seats = seats; NET.lobbyInfo = v.info || null;
+    const me = NET.user.uid;
+    if (owner !== me && NET.lobbyOwner === owner && (!v.info || !Object.values(seats).some(x => x.u === me))) {
+      NET.lobbyOwner = null; window.say('Die Gruppe wurde aufgelöst'); watchLobby(me);
+    }
+  });
+}
+
+NET.invite = async function (uid) {
+  if (NET.lobbyOwner) return window.say('Nur der Gruppenleiter kann einladen');
+  if (Date.now() - (NET.invitedAt[uid] || 0) < 10000) return;
+  NET.invitedAt[uid] = Date.now();
+  const P = window.P_(), me = NET.user.uid;
+  try {
+    const info = r(`lobbies/${me}/info`);
+    await R.onDisconnect(r(`lobbies/${me}`)).remove();
+    await R.set(info, { d: window.dungeonIndex(), n: NET.name, l: P.lvl, c: P.cls });
+    const inv = r(`invites/${uid}/${me}`);
+    await R.onDisconnect(inv).remove();
+    await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
+    window.say('Einladung gesendet');
+  } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
+};
+
+NET.decline = async function () {
+  const p = NET.pending; if (!p) return; NET.pending = null;
+  await R.remove(r(`invites/${NET.user.uid}/${p.from}`)).catch(() => {});
+};
+
+NET.accept = async function () {
+  const p = NET.pending; if (!p) return; NET.pending = null;
+  const me = NET.user.uid, P = window.P_();
+  try {
+    await leaveLobby();
+    for (const k of [1, 2, 3]) {
+      const seat = r(`lobbies/${p.from}/seats/${k}`);
+      if ((await R.get(seat)).exists()) continue;
+      try { await R.set(seat, { u: me, n: NET.name, l: P.lvl, c: P.cls }); } catch { continue; }
+      await R.onDisconnect(seat).remove();
+      NET.lobbyOwner = p.from; NET.mySeat = k;
+      watchLobby(p.from);
+      await R.remove(r(`invites/${me}/${p.from}`));
+      window.openDungeon();
+      return;
+    }
+    window.say('Die Gruppe ist voll');
+  } catch (e) { console.warn(e); window.say('Beitreten fehlgeschlagen'); }
+};
+
+async function leaveLobby() {
+  const me = NET.user.uid;
+  if (NET.lobbyOwner) {
+    const seat = r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}`);
+    NET.lobbyOwner = null;
+    await R.remove(seat); watchLobby(me);
+  } else await R.remove(r(`lobbies/${me}`));
+}
+NET.leaveLobby = () => leaveLobby().catch(e => console.warn(e));
+
+boot();
