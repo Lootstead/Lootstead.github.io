@@ -1,13 +1,16 @@
-// Funkelhain Online: Login (Firebase Auth), Spielstand (Firestore), Farm-Server (Realtime Database)
+// Lootstead Online: Login (Firebase Auth), Spielstand (Firestore), Farm-Server (Realtime Database)
 import { firebaseConfig } from './firebase-config.js';
 
 const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const MAX_PLAYERS = 20, MAX_SERVERS = 50;
 const SYNC_NORMAL = 15000, SYNC_URGENT = 800, BACKUP_EVERY = 300000;
 
+// Spieler mit Verifiziert-Abzeichen: hier die User-UID eintragen (Firebase -> Authentication -> Users)
+const VERIFIED = ['gbk0uMhBtYRsooLBgwfagWNSe0F2'];
 const NET = window.NET = {
   user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
+  isVerified: uid => VERIFIED.includes(uid),
 };
 
 /* ---------- Oberfläche ---------- */
@@ -20,13 +23,15 @@ css.textContent = `
 #auth input{background:#fff;-webkit-user-select:text;user-select:text;touch-action:auto}
 #auth button{cursor:pointer;background:#8fe27a;color:#2b1d2e}
 #auth button.alt{background:#bfe6ff}
+#auth #google{background:#fff;display:flex;align-items:center;justify-content:center;position:relative}
+#auth #google img{position:absolute;left:14px}
 #auth button.link{background:none;border:0;text-decoration:underline;font-size:13px;padding:4px}
 #auth p{font-size:13px;margin-top:8px;min-height:16px}
 #auth .err{color:#c0262f;font-weight:bold}`;
 document.head.appendChild(css);
 const box = document.createElement('div'); box.id = 'auth'; document.body.appendChild(box);
 const $ = s => box.querySelector(s);
-function screen(html) { box.style.display = 'flex'; box.innerHTML = `<div class="card"><h1>FUNKELHAIN</h1>${html}<p class="err" id="err"></p></div>`; }
+function screen(html) { box.style.display = 'flex'; box.innerHTML = `<div class="card"><h1>LOOTSTEAD</h1>${html}<p class="err" id="err"></p></div>`; }
 function hide() { box.style.display = 'none'; box.innerHTML = ''; }
 const err = m => { const e = $('#err'); if (e) e.textContent = m; };
 const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
@@ -68,7 +73,7 @@ async function boot() {
 }
 
 function loginScreen() {
-  screen(`<button id="google" class="alt">Mit Google anmelden</button>
+  screen(`<button id="google"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" width="20" height="20" onerror="this.remove()">Mit Google anmelden</button>
     <input id="mail" type="email" placeholder="E-Mail" autocomplete="email">
     <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password">
     <button id="login">Anmelden</button><button id="register" class="alt">Neues Konto erstellen</button>
@@ -115,7 +120,7 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount]);
 const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0 });
 
 let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = false, busy = false,
@@ -264,10 +269,10 @@ const r = p => R.ref(db, p);
 function publicState() {
   const P = window.P_();
   const atk = P.atk > 0;
-  if (atk && !wasAtk) atkCount = (atkCount + 1) % 1000000;
+  if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 17280 * Reittier (passt in die alten Regeln)
   wasAtk = atk;
   return { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
-    x: Math.round(P.x), y: Math.round(P.y), fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount };
+    x: Math.round(P.x) / 8, y: Math.round(P.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 17280 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
 }
 
 // Voller Server zuerst: der mit den meisten Spielern, der noch Platz hat
@@ -303,6 +308,7 @@ async function joinServer() {
     await leaveServer();
     const found = await claimSlot();
     NET.serverId = found.id; slot = found.key;
+    window.setWorld(found.id); // gleiche Karte für alle auf diesem Server
     const slotRef = r(`slots/${found.id}/${slot}`), meRef = r(`players/${found.id}/${NET.user.uid}`);
     // Falls die Verbindung abbricht, räumt Firebase selbst auf (Spieler vor Platz!)
     await R.onDisconnect(meRef).remove();
@@ -312,7 +318,8 @@ async function joinServer() {
     const list = r(`players/${found.id}`);
     const upsert = snap => {
       if (snap.key === NET.user.uid) return;
-      const v = snap.val(), old = players.get(snap.key);
+      const v = { ...snap.val() }; v.x *= 8; v.y *= 8;
+      const old = players.get(snap.key);
       players.set(snap.key, { ...(old || { rx: v.x, ry: v.y, walk: 0, atk: 0, seen: v.a }), ...v, uid: snap.key });
     };
     unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
