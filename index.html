@@ -128,7 +128,20 @@ let gearHP=()=>0;
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()));
 const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pot','sword','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
-function save(){try{const o={};FIELDS.forEach(f=>o[f]=P[f]);if(window.NET&&NET.user){NET.save(o);return}localStorage.setItem(SAVE,JSON.stringify(o))}catch(e){}}
+// Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
+const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
+try{localStorage.setItem(TAB_KEY,TAB)}catch(e){}
+const staleTab=()=>{try{const t=localStorage.getItem(TAB_KEY);return !!t&&t!==TAB}catch(e){return false}};
+let testMode=false,tabLocked=false;
+function tabLock(){
+ if(tabLocked||!staleTab())return;tabLocked=true;joy=null;held=null;
+ if(window.NET&&NET.user&&NET.lock)NET.lock('Das Spiel läuft jetzt in einem anderen Tab.');else state='locked';
+}
+addEventListener('storage',e=>{if(e.key===TAB_KEY)tabLock()});
+addEventListener('visibilitychange',()=>{if(!document.hidden)tabLock()});
+addEventListener('focus',()=>tabLock());
+window.staleTab=staleTab;
+function save(){if(staleTab()){tabLock();return}if(testMode)return;try{const o={};FIELDS.forEach(f=>o[f]=P[f]);if(window.NET&&NET.user){NET.save(o);return}localStorage.setItem(SAVE,JSON.stringify(o))}catch(e){}}
 let hasSave=false;try{const o=JSON.parse(localStorage.getItem(SAVE));if(o){FIELDS.forEach(f=>{if(f in o)P[f]=o[f]});hasSave=true;if(o.ver!==2){P.quest=0;P.count=0}P.sword=Math.min(30,P.sword);if(P.cls){P.max=maxHP(P.cls);P.hp=Math.min(P.hp,P.max)}}}catch(e){}
 
 /* ---------- Gegner ---------- */
@@ -202,7 +215,7 @@ function dropWeapon(e){
 }
 function progress(){P.count++;if(P.count>=job().need){P.quest=2;say('Auftrag erfüllt! Zurück zu Oma Eule');jingle([659,880,1175])}}
 function hurtPlayer(d,x,y){
- if(P.inv>0||state!='play')return;d=Math.max(1,Math.round(d*(1-defense())));if(P.shield>0){const a=Math.min(P.shield,d);P.shield-=a;d-=a;float(P.x,P.y-56,'-'+a,'#8fd0ff')}P.hp-=d;P.inv=.8;shake=.3;float(P.x,P.y-40,'-'+d,'#ff5d5d');beep(120,.18,'sawtooth',.08,-60);
+ if(P.inv>0||P.god||state!='play')return;d=Math.max(1,Math.round(d*(1-defense())));if(P.shield>0){const a=Math.min(P.shield,d);P.shield-=a;d-=a;float(P.x,P.y-56,'-'+a,'#8fd0ff')}P.hp-=d;P.inv=.8;shake=.3;float(P.x,P.y-40,'-'+d,'#ff5d5d');beep(120,.18,'sawtooth',.08,-60);
  const a=Math.atan2(P.y-y,P.x-x);move(P,Math.cos(a)*16,Math.sin(a)*16);
  if(P.hp<=0){P.hp=0;P.riding=false;P.coins=Math.floor(P.coins*.8);talk('Autsch!','Du wurdest besiegt und ins Dorf getragen. Dabei sind ein paar Münzen verloren gegangen.',[{label:'Weiter',fn(){Object.assign(P,spawnPos());streamT=0;P.hp=P.max;P.inv=2;spawnAll();enemies=enemies.filter(e=>!e.minion);shots=[]}}])}
 }
@@ -249,7 +262,7 @@ function action(a){
  if(state!='play')return;
  if(a=='atk')attack();if(a=='fire')skill();if(a=='sp1')castSpell(0);if(a=='sp2')castSpell(1);if(a=='dungeon')openDungeon();if(a=='map')openMap();if(a=='bag')openInv();if(a=='dash')dodge();if(a=='pot')drink();if(a=='mount')toggleMount();
  if(a=='use'){const t=nearThing();if(t)t.fn()}
- if(a=='mute')setCfg('sound',!CFG.sound);if(a=='menu')openMenu();
+ if(a=='mute')setCfg('sound',!CFG.sound);if(a=='menu')openMenu();if(a=='admin')openAdmin();
 }
 function choose(i){const o=dialog.opts[i];if(!o)return;state='play';dialog=null;if(o.fn)o.fn();save()}
 
@@ -420,13 +433,63 @@ function drawMountFront(id,t,flip=false,moving=true){
  if(m.fly){const f=Math.sin(t*(moving?11:6))*.5;g.translate(-6,-h+8);g.rotate(f);shape(id=='dragon'?'M2 -2L-14 -20L-40 -16Q-32 -9 -32 -3Q-24 -7 -21 2Q-13 -3 -8 5Z':'M4 -1Q-14 -22 -40 -14Q-32 -11 -33 -5Q-26 -7 -27 0Q-19 -2 -19 6Q-9 3 -4 6Z',id=='dragon'?'#ff5a4f':'#fff');shape(id=='dragon'?'M-2 -3L-38 -15':'M-3 -1Q-18 -14 -32 -12',null,2)}
  g.restore();
 }
+// Ansicht von vorne (back=false) und hinten (back=true). Ebene 0 liegt hinter, Ebene 1 vor dem Reiter
+const MCOL={slime:['#7ddc6f','#e8584f'],boar:['#a9713f','#4f8de8',11,'#6d4526'],wolf:['#5a4a86','#c77dff',13,'#3b2f5c'],deer:['#bfe9ff','#ff8fb3',17,'#6fa8d8'],griffin:['#e9b45a','#3f7fe0',10,'#ffc83d'],dragon:['#d8363f','#4a2f4f',10,'#a3222f']};
+function mountHead(id,face){
+ const col=id=='griffin'?'#fff':MCOL[id][0],pair=fn=>{for(const s of [-1,1]){g.save();g.scale(s,1);fn();g.restore()}};
+ if(id=='boar')pair(()=>poly([[5,-8],[15,-17],[12,-2]],'#8a5330',2.5));
+ if(id=='wolf')pair(()=>poly([[3,-8],[13,-22],[13,-3]],col,2.5));
+ if(id=='deer')pair(()=>{const d='M5 -8L10 -22L7 -29M9 -18L18 -24M10 -22L19 -34';shape(d,null,6);g.strokeStyle='#7ff0ff';g.lineWidth=2.8;g.stroke(new Path2D(d));poly([[8,-4],[19,-9],[11,3]],col,2.5)});
+ if(id=='griffin')pair(()=>poly([[4,-8],[12,-20],[11,-3]],col,2.5));
+ if(id=='dragon')pair(()=>shape('M5 -7Q10 -22 21 -22Q14 -14 13 -4Z','#ffc83d',2.5));
+ ell(0,0,id=='deer'?10:12,11,col,3);
+ if(!face){if(id=='boar'||id=='dragon')for(const y of [-7,0,7])poly([[-4,y+2],[0,y-5],[4,y+2]],id=='boar'?'#5b3a29':'#ffc83d',1.8);return}
+ if(id=='boar'){pair(()=>shape('M6 7Q13 12 13 1Q9 6 6 4Z','#fff',2));ell(0,5,7,5,'#ffb08a',2.5);pair(()=>ell(2.5,5,1,1.7,INK,0));eyes(0,-4,5.5,2.2)}
+ else if(id=='wolf'){ell(0,5,7,6,'#8a79b8',2.5);ell(0,2.5,3,2.2,INK,0);pair(()=>ell(5.5,-4,3,2,'#3fe8ff',1.8))}
+ else if(id=='deer'){ell(0,6,6,5,'#e9f8ff',2.5);ell(0,4,2.2,1.7,INK,0);eyes(0,-2,5,2.4)}
+ else if(id=='griffin'){eyes(0,-3,5,2.6);poly([[-6,2],[6,2],[0,12]],'#ffb627',2.5)}
+ else{ell(0,6,9,6,'#d8363f',2.5);pair(()=>ell(3.5,5,1.4,1.8,INK,0));pair(()=>{ell(5.5,-4,3.2,2.8,'#ffe45c',1.8);ell(5.5,-4,1,2.4,INK,0)})}
+}
+function drawMountFB(id,back,t,moving,layer){
+ const m=mountById(id),h=m.h,[col,saddle,len,legCol]=MCOL[id],s=moving?Math.sin(t*(m.fly?9:14)):0;
+ g.save();g.translate(0,m.fly?Math.sin(t*5)*2:0);
+ if(id=='slime'){
+  const q=Math.sin(t*(moving?12:4))*(moving?.14:.05);g.translate(0,moving?-Math.abs(Math.sin(t*6))*5:0);g.scale(1+q,1-q);
+  if(!layer){shape('M-22 -2C-26 -34 26 -34 22 -2Q14 5 0 4Q-14 5 -22 -2Z',col,3.5);ell(-13,-18,4,3,'rgba(255,255,255,.7)',0)}
+  else if(!back){eyes(0,-8,8,3.6);shape('M-4 -1Q0 2 4 -1',null,2.2);for(const a of [-15,15])ell(a,-4,3,2,'#ff8fb3',0)}
+ }else{
+  const by=-(len+7);
+  if(!layer){
+   if(m.fly)for(const a of [1,-1]){g.save();g.translate(a*9,-h+2);g.scale(a,1);g.rotate(Math.sin(t*(moving?11:6))*.4);shape(id=='dragon'?'M0 0L-10 -26L-38 -30Q-32 -20 -34 -13Q-25 -16 -24 -5Q-14 -9 -10 3Z':'M2 0Q-8 -32 -39 -29Q-33 -23 -34 -17Q-26 -18 -28 -9Q-19 -11 -19 -2Q-9 -4 -6 4Z',id=='dragon'?'#8f2030':'#fff');shape(id=='dragon'?'M-4 -3L-10 -24M-6 -5L-31 -26':'M-6 -4Q-16 -22 -32 -24',null,2);g.restore()}
+   if(back){g.save();g.translate(0,-h-17);box(-6,0,12,23,5,col,2.5);g.scale(1.35,1.35);mountHead(id,false);g.restore()}
+   for(const [x,o] of [[-14,s],[14,-s],[-6,-s],[6,s]])box(x-3.5,-len+o*2,7,len-o*2,3,legCol,2.5);
+   ell(0,by,id=='deer'?15:18,13,col,3.5);if(!back&&id=='dragon')ell(0,by+3,10,8,'#ffd27a',2);
+  }
+  if(layer&&back){
+   ell(0,-h+10,13,11,col,3);
+   if(id=='boar')shape(`M0 ${-h+8}Q9 ${-h+10} 3 ${-h+16}Q-3 ${-h+17} 0 ${-h+13}`,null,3);
+   else{g.save();g.translate(0,-h+8);g.rotate(Math.sin(t*6)*.15);
+    if(id=='wolf'){shape('M-5 0Q-11 18 0 24Q11 18 5 0Z',col,3);shape('M-6 15Q0 17 6 15Q5 22 0 24Q-5 22 -6 15Z','#c9b8ff',0)}
+    else if(id=='deer')ell(0,5,5,7,'#fff',2.5);
+    else if(id=='griffin'){shape('M0 0Q-4 12 1 20',null,6);g.strokeStyle=col;g.lineWidth=3;g.stroke(new Path2D('M0 0Q-4 12 1 20'));ell(1,22,5,5,'#8a5330',2.5)}
+    else{shape('M-7 0Q-4 18 2 24Q4 12 7 0Z',col,3);poly([[2,22],[-5,32],[9,29]],'#ffc83d',2.5)}
+    g.restore()}
+  }
+ }
+ if(layer){
+  for(const a of [-1,1]){g.save();g.scale(a,1);shape(`M7 ${-h-3}Q15 ${-h-2} 15 ${-h+7}Q11 ${-h+10} 7 ${-h+6}Z`,saddle,2.5);g.restore()}
+  if(!back&&id!='slime'){g.save();g.translate(0,-h+10);mountHead(id,true);g.restore()}
+ }
+ g.restore();
+}
 // Reiter samt Tier zeichnen (eigene Figur und Mitspieler)
-function drawRider(x,y,id,fx,moving,hero){
+function drawRider(x,y,id,dir,fx,moving,hero){
  const m=mountById(id),lift=m.fly?30:0,flip=fx<0,hop=id=='slime'&&moving?Math.abs(Math.sin(time*6))*5:0,bob=m.fly?Math.sin(time*5)*2:0;
  g.globalAlpha*=m.fly?.7:1;shadow(x,y+12,24);g.globalAlpha/=m.fly?.7:1;
- g.save();g.translate(x,y+12-lift);drawMount(id,flip,time,moving||m.fly);g.restore();
- g.save();g.translate(x-(flip?-2:2),y+8-lift-m.h-hop+bob);g.scale(.8,.8);hero();g.restore();
- g.save();g.translate(x,y+12-lift);drawMountFront(id,time,flip,moving);g.restore();
+ const side=dir=='side',back=dir=='up';
+ g.save();g.translate(x,y+12-lift);if(side)drawMount(id,flip,time,moving||m.fly);else drawMountFB(id,back,time,moving||m.fly,0);g.restore();
+ g.save();g.translate(x-(side?flip?-2:2:0),y+8-lift-m.h-hop+bob);g.scale(.8,.8);hero();g.restore();
+ g.save();g.translate(x,y+12-lift);if(side)drawMountFront(id,time,flip,moving);else drawMountFB(id,back,time,moving||m.fly,1);g.restore();
  return m.h+lift;
 }
 
@@ -434,9 +497,11 @@ function drawRider(x,y,id,fx,moving,hero){
 const keys={};let joy=null,held=null,touchUI=matchMedia('(pointer:coarse)').matches;
 addEventListener('keydown',e=>{
  if(e.target.tagName==='INPUT'||e.target.tagName==='BUTTON'||document.getElementById('auth')?.style.display==='flex')return;
+ if(state=='locked')return;
  const k=e.key.toLowerCase();keys[k]=true;if(k.startsWith('arrow')||k==' ')e.preventDefault();if(e.repeat)return;audio();
  if(state=='title'){if(k=='enter'||k==' ')startGame();return}
  if(state=='settings'||state=='account'){if(k=='escape')state='title';return}
+ if(state=='admin'){if(k=='escape'||k=='o')state=adminBack;return}
  if(state=='play'&&k=='escape'){openMenu();return}
  if(state=='select'){const c=Object.keys(CLASSES)['123'.indexOf(k)];if(c&&k)chooseClass(c);return}
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
@@ -445,7 +510,7 @@ addEventListener('keydown',e=>{
  if(state=='dungeon'){if(k=='p'||k=='escape')state='play';return}
  if(state=='loot'){if((k=='enter'||k=='e')&&loot.t>2.6)closeLoot(true);return}
  if(state=='dialog'){if(k=='enter'||k=='e'||k==' ')choose(0);if('123'.includes(k))choose(+k-1);return}
- const m={' ':'atk',j:'atk',f:'fire',k:'fire',shift:'dash',l:'dash',q:'pot',e:'use',m:'mute',i:'bag','1':'sp1','2':'sp2',p:'dungeon',n:'map',r:'mount'};if(m[k])action(m[k]);
+ const m={' ':'atk',j:'atk',f:'fire',k:'fire',shift:'dash',l:'dash',q:'pot',e:'use',m:'mute',i:'bag','1':'sp1','2':'sp2',p:'dungeon',n:'map',r:'mount',o:'admin'};if(m[k])action(m[k]);
 });
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;joy=null;held=null});
@@ -463,7 +528,7 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 /* ---------- Update ---------- */
 const cam={x:0,y:0};let saveT=0;
 function update(dt){
- time+=dt;shake=Math.max(0,shake-dt);menuNote.t-=dt;if(state=='play'||state=='stable')toast.t-=dt;if(state=='loot')updateLoot(dt);dgNote.t-=dt;
+ time+=dt;shake=Math.max(0,shake-dt);menuNote.t-=dt;if(state=='play'||state=='stable'||state=='admin')toast.t-=dt;if(state=='loot')updateLoot(dt);dgNote.t-=dt;
  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.t-=dt}parts=parts.filter(p=>p.t>0);
  for(const t of texts){t.y-=40*dt;t.t-=dt}texts=texts.filter(t=>t.t>0);
  if(state!='play')return;
@@ -574,6 +639,7 @@ function drawHouse(h){
 /* ---------- Eigene Cartoon-Icons (Zeichenraster -20..20) ---------- */
 function shape(d,fill,line=3){const p=new Path2D(d);if(fill){g.fillStyle=fill;g.fill(p)}if(line){g.lineWidth=line;g.lineJoin='round';g.lineCap='round';g.strokeStyle=INK;g.stroke(p)}}
 const ICONS={
+ crown(){shape('M-14 10L-16 -10L-7 -2L0 -14L7 -2L16 -10L14 10Z','#fff6a8');shape('M-12 5L12 5',null,2.5)},
  play(){shape('M-8 -14L15 0L-8 14Z','#5fc46a')},
  gear(){let d='';for(let i=0;i<16;i++){const a=(i+.5)*TAU/16-TAU/32,r=i%4<2?17:12;d+=(i?'L':'M')+(Math.cos(a)*r).toFixed(1)+' '+(Math.sin(a)*r).toFixed(1)}shape(d+'Z','#b9c6dc');shape('M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0','#fff6e0',2.5)},
  person(){shape('M-13 15Q-13 2 0 2Q13 2 13 15Z','#b57bee');shape('M-8 -7a8 8 0 1 0 16 0a8 8 0 1 0 -16 0','#ffd2a8')},
@@ -810,7 +876,7 @@ function drawHero(dir,flip,walk,atk,ang,cls=P.cls||'warrior',gear=P.gear){
 function drawPlayer(){
  const m=myMount();
  if(m){if(Math.abs(P.fx)>.2)P.face=Math.sign(P.fx);const side=Math.abs(P.fx)>Math.abs(P.fy)*.9,dir=side?'side':P.fy<0?'up':'down';
-  const up=drawRider(P.x,P.y,m.id,P.face||1,P.walk>0,()=>drawHero(dir,side&&P.fx<0,0,0,Math.atan2(P.fy,P.fx)));
+  const up=drawRider(P.x,P.y,m.id,dir,P.face||1,P.walk>0,()=>drawHero(dir,side&&P.fx<0,0,0,Math.atan2(P.fy,P.fx)));
   if(P.shield>0){g.globalAlpha=.3;ell(P.x,P.y-14-up,28,32,'#8fd0ff',0);g.globalAlpha=1}return}
  const spin=P.spin>0,sa=spin?(1-P.spin/.35)*TAU*2:0,fx=spin?Math.cos(sa):P.fx,fy=spin?Math.sin(sa):P.fy,ang=Math.atan2(fy,fx),side=Math.abs(fx)>Math.abs(fy)*.9,dir=side?'side':fy<0?'up':'down';
  shadow(P.x,P.y+11,13);
@@ -900,7 +966,7 @@ function drawHUD(){
  if(king&&king.aggro){const w=Math.min(420,W-40),x=(W-w)/2,y=touchUI?165:H-116;box(x,y,w,20,9,'#4a2f4f');box(x+2,y+2,Math.max(8,(w-4)*Math.max(0,king.hp/king.max)),16,7,'#b564d9',0);txt(king.name+'  Lv '+king.lvl,W/2+14,y-12,17);icon('crown',W/2-70,y-13,26)}
  if(state!='play')return;
  playButton();
- button('menu',28,180,18,'gear','#fff6e0');
+ button('menu',28,180,18,'gear','#fff6e0');if(isOwner())button('admin',28,224,18,'crown','#ffc83d');
  if(P.mounts.length){const [mx,my]=H>500?[W-40,192]:[W-98,134];button('mount',mx,my,25,'mount',P.riding?'#8fe27a':'#ffd98a');if(!touchUI)txt('R',mx+19,my+19,12)}
  if(found){const w=Math.min(300,W-24),x=W/2-w/2,y=H*.18,d=itemData(found.it),c=RAR[d.rar].c;box(x,y,w,64,16,'rgba(43,29,46,.92)');box(x+8,y+8,48,48,10,c);drawItem(found.it,x+32,y+32,44);txt((found.nw?{weapon:'Neue Waffe',armor:'Neue Rüstung',spell:'Neuer Zauber'}[found.it.kind]:found.it.kind=='spell'?'Zauber verstärkt':'Doppelt')+' · '+RAR[d.rar].n,x+68,y+22,12,c,'left',0);txt(d.name,x+68,y+43,17,'#fff','left',0)}
  const near=nearThing(),bx=W-62,by=H-70;
@@ -939,8 +1005,8 @@ function openAccount(){
  if(NETS()){state='account';return}
  if(window.NET?.showLogin)NET.showLogin();else menuNote={t:3,s:'Anmelden geht nur auf deiner Website'};
 }
-function newGame(){
- try{localStorage.removeItem(SAVE)}catch(e){}
+function newGame(keep){
+ if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
  Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,quest:0,count:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',riding:false});
  spawnAll();found=null;hasSave=false;
 }
@@ -957,10 +1023,11 @@ function drawTitle(){
  txt('LOOTSTEAD',lx,ty+Math.sin(time*2)*4,f,'#ffd23f','center',13);txt('Ein Cartoon-Abenteuer',lx,ty+f*.8,17);
  // Maskottchen: eigener Held auf seinem Schleim
  g.save();g.translate(lx,wide?H*.7:H*.4);g.scale(1.9,1.9);const cls=P.cls||'warrior',old=P.weapon;if(!P.cls)P.weapon='w0';
- drawRider(0,0,P.mounts.includes(P.mount)?P.mount:'slime',1,false,()=>drawHero('side',false,0,0,0,cls));P.weapon=old;g.restore();
+ drawRider(0,0,P.mounts.includes(P.mount)?P.mount:'slime','side',1,false,()=>drawHero('side',false,0,0,0,cls));P.weapon=old;g.restore();
  const bw=Math.min(280,W-48),bx=rx-bw/2,gap=wide?14:18,hp=wide?62:66,hs=wide?48:52;
  let y=wide?H/2-(hp+2*hs+2*gap+12)/2:Math.min(H*.51,H-(hp+2*hs+2*gap+70));
- const busy=menuBusy();
+ const busy=menuBusy();testBadge(H-22);
+ if(isOwner()&&!busy)btn(W-128,12,116,36,'Admin','#ffc83d',openAdmin);
  bigBtn(bx,y,bw,hp,busy?'Verbinde...':'SPIELEN','play',busy?'#a9a4b8':'#5fc46a',busy?'#6f6a80':'#3a8a46',startGame,25);y+=hp+gap;
  bigBtn(bx,y,bw,hs,'Einstellungen','gear','#52a8f0','#2f6fb0',()=>{wipeAsk=0;state='settings'});y+=hs+gap;
  bigBtn(bx,y,bw,hs,NETS()?'Account':'Anmelden','person','#b57bee','#7a48b0',openAccount);y+=hs+30;
@@ -990,8 +1057,42 @@ function drawAccount(){
  const b=panel('Account',330),cx=b.x+b.w/2,cls=CLASSES[P.cls],uid=NET.user.uid;
  txt(NET.name,cx,b.y+82,24,INK,'center',0);if(isVip(uid))badge(cx+textW(NET.name,24)/2+18,b.y+82,28);
  const mail=NET.user.email||'';if(mail)txt(mail.length>34?mail.slice(0,33)+'…':mail,cx,b.y+112,13,'#6b4a7a','center',0);
- [['Held',cls?cls.name+' · Level '+P.lvl:'Noch keine Klasse'],['Münzen',String(P.coins)],['Cloud',NET.status]].forEach(([k,v],i)=>{const y=b.y+134+i*38;box(b.x+12,y,b.w-24,32,10,'#e6def2',2.5);txt(k,b.x+24,y+17,13,'#6b4a7a','left',0);txt(v,b.x+b.w-24,y+17,13,INK,'right',0)});
+ [['Held',cls?cls.name+' · Level '+P.lvl:'Noch keine Klasse'],['Münzen',String(P.coins)],['Cloud',testMode?'Testmodus (aus)':NET.status]].forEach(([k,v],i)=>{const y=b.y+134+i*38;box(b.x+12,y,b.w-24,32,10,'#e6def2',2.5);txt(k,b.x+24,y+17,13,'#6b4a7a','left',0);txt(v,b.x+b.w-24,y+17,13,INK,'right',0)});
  bigBtn(b.x+40,b.y+b.h-66,b.w-80,44,'Abmelden',null,'#e8584f','#a8332e',()=>NET.logout(),17);
+}
+
+/* ---------- Admin-Panel (nur für den Besitzer, ändert nur den eigenen Spielstand) ---------- */
+const isOwner=()=>!!NETS()?.isOwner?.();
+let adminBack='play';
+function openAdmin(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}adminBack=state=='title'?'title':'play';joy=null;held=null;state='admin'}
+// Erst den echten Stand sichern, ab dann wird bis zum Neuladen nichts mehr gespeichert
+function startTest(){if(!testMode){save();testMode=true}}
+function adminDo(msg,fn){if(!isOwner())return;startTest();fn();refreshStats();say(msg);jingle([660,990])}
+function adminReset(){newGame(true);Object.assign(P,{god:false,ver:2,job:0});state='select'}
+function endTest(){if(NET.reload)NET.reload();else location.reload()}
+function testBadge(y){if(!testMode)return;const t='TESTMODUS · nichts wird gespeichert',w=textW(t,12)+20;box(W/2-w/2,y-11,w,22,11,'#ffb627',2.5);txt(t,W/2,y+1,12,INK,'center',0)}
+function adminLevel(n){P.lvl=Math.min(MAXLVL,P.lvl+n);P.xp=0;refreshStats();P.hp=P.max}
+function adminTeleport(l){
+ if(l){const d=(26+200*Math.pow((l-1)/90,1/1.35))*T,a=Math.PI/4+(Math.random()*4|0)*Math.PI/2;P.x=clamp(CX*T+Math.cos(a)*d,3*T,(MW-4)*T);P.y=clamp(CY*T+Math.sin(a)*d,3*T,(MH-4)*T)}else Object.assign(P,spawnPos());
+ if(!flying()&&blocked(P.x,P.y,P.r))unstick();streamT=0;P.inv=3;state='play';burst(P.x,P.y,'#8ff6ff',30,250);
+}
+function drawAdmin(){
+ if(!isOwner()){state='title';return}
+ const list=[['+10.000 Münzen',()=>P.coins+=1e4],['+1 Mio. Münzen',()=>P.coins+=1e6],['+1 Level',()=>adminLevel(1)],['+10 Level',()=>adminLevel(10)],
+  ['Alle Waffen',()=>{for(const w of POOL.weapon())if(!P.owned.includes(w.id))P.owned.push(w.id)}],['Alle Rüstungen',()=>{for(const a of ARMOR)P.armor[a.id]=P.armor[a.id]||1}],
+  ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
+  ['Heilen + Tränke',()=>{P.hp=P.max;P.pot=10}],['Unverwundbar: '+(P.god?'An':'Aus'),()=>P.god=!P.god],
+  ['Elite rufen',()=>spawn('wolf',P.x+110,P.y,zoneLevel(P.x,P.y),true)],['Truhen auffüllen',()=>P.chestT={}],
+  ['Fortschritt auf 0',adminReset,'#ff9a8f']];
+ g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
+ const w=Math.min(380,W-16),step=Math.min(46,(H-136)/8),h=step*8+128,x=(W-w)/2,y=Math.max(4,(H-h)/2),bw=(w-32)/2;
+ box(x,y,w,h,18,'#fff6e0',4);txt('Admin-Panel',x+16,y+26,20,INK,'left',0);btn(x+w-94,y+10,82,32,'Zurück','#e8584f',()=>state=adminBack);
+ const cell=i=>[x+12+(i%2)*(bw+8),y+54+Math.floor(i/2)*step,bw,step-7];
+ list.forEach(([label,fn,col],i)=>btn(...cell(i),label,col||'#d9ccff',()=>adminDo(label.startsWith('Unverwundbar')?'Unverwundbarkeit umgeschaltet':label+' erledigt',fn)));
+ btn(...cell(13),'Test beenden',testMode?'#ffb627':'#c4bfd0',()=>{if(testMode)endTest()});
+ const ty=y+54+7*step+14;txt('Teleport',x+16,ty,13,'#6b4a7a','left',0);
+ [['Dorf',0],['Lv 20',20],['Lv 50',50],['Lv 80',80]].forEach(([n,l],i)=>{const tw=(w-48)/4;btn(x+12+i*(tw+8),ty+12,tw,step-7,n,'#8fe27a',()=>{if(isOwner()){startTest();adminTeleport(l)}})});
+ txt(toast.t>0?toast.s:testMode?'Testmodus aktiv: nichts wird gespeichert':'Alles hier ist nur zum Testen, ohne Speichern',W/2,y+h-16,12,testMode||toast.t>0?'#c0303c':'#6b4a7a','center',0);
 }
 
 /* ---------- Klassenwahl, Beute, Inventar ---------- */
@@ -1187,7 +1288,7 @@ function drawRemote(o){
  if(o.a%10!==o.seen){o.seen=o.a%10;o.atkT=time+.2}
  const side=Math.abs(o.fx)>Math.abs(o.fy)*.9,dir=side?'side':o.fy<0?'up':'down',old=P.weapon;
  const ride=MOUNTS[Math.floor(o.a/17280)-1],gear=unpackGear(Math.floor(o.a/10)%1728);
- if(ride){if(Math.abs(o.fx)>.2)o.face=Math.sign(o.fx);P.weapon=o.w;const up=drawRider(o.rx,o.ry,ride.id,o.face||1,d>3,()=>drawHero(dir,side&&o.fx<0,0,0,0,CLASSES[o.c]?o.c:'warrior',gear));P.weapon=old;nameTag(o.rx,o.ry-52-up,o.n,o.l,false,o.uid);return}
+ if(ride){if(Math.abs(o.fx)>.2)o.face=Math.sign(o.fx);P.weapon=o.w;const up=drawRider(o.rx,o.ry,ride.id,dir,o.face||1,d>3,()=>drawHero(dir,side&&o.fx<0,0,0,0,CLASSES[o.c]?o.c:'warrior',gear));P.weapon=old;nameTag(o.rx,o.ry-52-up,o.n,o.l,false,o.uid);return}
  shadow(o.rx,o.ry+11,13);P.weapon=o.w;g.save();g.translate(o.rx,o.ry+1);g.scale(.8,.8);
  drawHero(dir,side&&o.fx<0,o.walk,Math.max(0,(o.atkT||0)-time),Math.atan2(o.fy,o.fx),CLASSES[o.c]?o.c:'warrior',gear);
  g.restore();P.weapon=old;nameTag(o.rx,o.ry-52,o.n,o.l,false,o.uid);
@@ -1277,6 +1378,8 @@ function render(){
  for(const p of parts){g.globalAlpha=Math.min(1,p.t*3);ell(p.x,p.y,p.s/2,p.s/2,p.col,0)}g.globalAlpha=1;
  if(CFG.numbers)for(const t of texts)txt(t.s,t.x,t.y,18,t.col);
  g.restore();
+ if(state=='locked'){buttons=[];g.fillStyle='rgba(22,14,40,.9)';g.fillRect(0,0,W,H);const t=['Das Spiel läuft jetzt','in einem anderen Tab.'];t.forEach((l,i)=>txt(l,W/2,H*.4+i*28,20));btn(W/2-110,H*.4+70,220,48,'Hier weiterspielen','#5fc46a',()=>location.reload());return}
+ if(state=='admin'){buttons=[];drawAdmin();return}
  if(state=='title'||state=='settings'||state=='account'){buttons=[];if(state=='title')drawTitle();else if(state=='settings')drawSettings();else drawAccount();return}
  if(state=='select'){drawSelect();return}
  drawHUD();
@@ -1287,7 +1390,7 @@ function render(){
  if(state=='dungeon'){buttons=[];drawDungeon()}
  if(state=='map'){buttons=[];drawBigMap()}
  if(state=='stable'){buttons=[];drawStable()}
- netHUD();invitePopup();
+ netHUD();invitePopup();if(state=='play')testBadge(205);
 }
 let last=performance.now();
 function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();requestAnimationFrame(loop)}

@@ -5,12 +5,15 @@ const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const MAX_PLAYERS = 20, MAX_SERVERS = 50;
 const SYNC_NORMAL = 15000, SYNC_URGENT = 800, BACKUP_EVERY = 300000;
 
-// Spieler mit Verifiziert-Abzeichen: hier die User-UID eintragen (Firebase -> Authentication -> Users)
-const VERIFIED = ['gbk0uMhBtYRsooLBgwfagWNSe0F2'];
+// Besitzer des Spiels (sieht das Admin-Panel)
+const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
+// Spieler mit Verifiziert-Abzeichen: weitere User-UIDs hier ergänzen (Firebase -> Authentication -> Users)
+const VERIFIED = [OWNER];
 const NET = window.NET = {
   user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
+  isOwner: () => NET.user?.uid === OWNER,
   authState: 'connecting', // 'connecting' | 'out' | 'in' | 'unavailable' (Menü wartet darauf)
 };
 
@@ -132,6 +135,7 @@ let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = f
   timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0;
 
 function writeLocal() {
+  if (window.staleTab?.()) return; // ein neuerer Tab besitzt die lokale Sicherung
   try { localStorage.setItem(localKey, JSON.stringify({ sid: sessionId, rev: baseRev, dirty, data: current, checksum: checksum(current) })); }
   catch (e) { console.warn('Lokale Sicherung fehlgeschlagen', e); }
 }
@@ -241,6 +245,7 @@ async function loadAccount() {
     try { const g = JSON.parse(localStorage.getItem('funkelhain-v1')); if (g && g.cls) { data = clean(g); repaired = true; localStorage.removeItem('funkelhain-v1'); } } catch { /* kein Gaststand */ }
   }
 
+  if (locked || window.staleTab?.()) return lock('Das Spiel läuft jetzt in einem anderen Tab.');
   window.applyData(data);
   current = data; syncedData = repaired ? null : data; dirty = repaired;
   lastFull = Date.now(); NET.ready = true; NET.status = 'Gespeichert';
@@ -252,6 +257,13 @@ async function loadAccount() {
   joinServer().catch(e => { console.error(e); NET.status = 'Server nicht erreichbar'; });
   listenSocial();
 }
+
+NET.lock = lock;
+// Admin-Testmodus beenden: erst den echten Stand fertig speichern, dann neu laden
+NET.reload = async function () {
+  for (let i = 0; i < 10 && dirty && !locked; i++) { await push(); await new Promise(r => setTimeout(r, 300)); }
+  location.reload();
+};
 
 NET.logout = async function () {
   window.save();
