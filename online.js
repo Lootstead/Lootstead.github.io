@@ -11,6 +11,7 @@ const NET = window.NET = {
   user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
+  authState: 'connecting', // 'connecting' | 'out' | 'in' | 'unavailable' (Menü wartet darauf)
 };
 
 /* ---------- Oberfläche ---------- */
@@ -49,26 +50,30 @@ const ERRORS = {
 };
 const nice = e => ERRORS[e.code] || ('Fehler: ' + (e.code || e.message));
 
-function guestScreen(msg) {
-  screen(`<p>${msg}</p><button id="guest">Als Gast spielen</button><p>Gast-Fortschritt bleibt nur in diesem Browser.</p>`);
-  on('#guest', hide);
+// Online nicht möglich: Das Menü bleibt nutzbar, "Anmelden" erklärt dann den Grund
+function unavailable(msg) {
+  NET.authState = 'unavailable';
+  NET.showLogin = () => {
+    screen(`<p>${msg}</p><button id="back">Zurück zum Menü</button><p>Gast-Fortschritt bleibt nur in diesem Browser.</p>`);
+    on('#back', hide);
+  };
 }
 
 /* ---------- Start ---------- */
 let A, S, R, auth, fs, db;
 async function boot() {
-  if (firebaseConfig.apiKey.startsWith('HIER')) return guestScreen('Online ist noch nicht eingerichtet (firebase-config.js).');
-  screen('<p>Verbinde...</p>');
+  if (firebaseConfig.apiKey.startsWith('HIER')) return unavailable('Online ist noch nicht eingerichtet (firebase-config.js).');
+  hide();
   try {
     const [app, a, s, r] = await Promise.all(['app', 'auth', 'firestore', 'database'].map(n => import(`${V}firebase-${n}.js`)));
     A = a; S = s; R = r;
     const fb = app.initializeApp(firebaseConfig);
     auth = A.getAuth(fb); fs = S.getFirestore(fb); db = R.getDatabase(fb);
-  } catch (e) { console.error(e); return guestScreen('Firebase ist gerade nicht erreichbar.'); }
+  } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
-    if (user && !NET.user) { NET.user = user; loadAccount().catch(loadFailed); }
+    if (user && !NET.user) { NET.user = user; NET.authState = 'in'; loadAccount().catch(loadFailed); }
     else if (!user && NET.user) location.reload();
-    else if (!user) loginScreen();
+    else if (!user) { NET.authState = 'out'; NET.showLogin = loginScreen; } // Anmeldefenster erst über den Menüknopf
   });
 }
 
@@ -77,14 +82,14 @@ function loginScreen() {
     <input id="mail" type="email" placeholder="E-Mail" autocomplete="email">
     <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password">
     <button id="login">Anmelden</button><button id="register" class="alt">Neues Konto erstellen</button>
-    <button id="reset" class="link">Passwort vergessen?</button><button id="guest" class="link">Als Gast spielen (ohne Cloud)</button>`);
+    <button id="reset" class="link">Passwort vergessen?</button><button id="back" class="link">Zurück zum Menü</button>`);
   const mail = () => $('#mail').value.trim(), pw = () => $('#pw').value;
   const run = p => { err(''); p.catch(e => err(nice(e))); };
   on('#google', () => run(A.signInWithPopup(auth, new A.GoogleAuthProvider())));
   on('#login', () => run(A.signInWithEmailAndPassword(auth, mail(), pw())));
   on('#register', () => run(A.createUserWithEmailAndPassword(auth, mail(), pw())));
   on('#reset', () => run(A.sendPasswordResetEmail(auth, mail()).then(() => err('Falls das Konto existiert, kommt gleich eine E-Mail.'))));
-  on('#guest', hide);
+  on('#back', hide);
 }
 
 function loadFailed(e) {
