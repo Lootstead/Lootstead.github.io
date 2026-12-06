@@ -479,7 +479,10 @@ NET.invite = async function (uid) {
   try {
     const info = r(`lobbies/${me}/info`);
     await R.onDisconnect(r(`lobbies/${me}`)).remove();
-    await R.set(info, { d: window.dungeonIndex(), s: window.dungeonSel(), r: false, n: NET.name, l: P.lvl, c: P.cls });
+    try { await R.set(info, { d: window.dungeonIndex(), s: window.dungeonSel(), r: false, n: NET.name, l: P.lvl, c: P.cls }); }
+    catch (e) { // alte Datenbank-Regeln kennen Bereit/Auswahl noch nicht: Einladen klappt trotzdem
+      NET.noCoop = true; await R.set(info, { d: window.dungeonIndex(), n: NET.name, l: P.lvl, c: P.cls });
+    }
     const inv = r(`invites/${uid}/${me}`);
     await R.onDisconnect(inv).remove();
     await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
@@ -495,13 +498,13 @@ NET.setSel = async function (sel) {
   try {
     await R.update(r(`lobbies/${me}/info`), { s: sel, r: false });
     for (const k of Object.keys(NET.seats)) R.set(r(`lobbies/${me}/seats/${k}/r`), false).catch(() => {});
-  } catch (e) { console.warn(e); }
+  } catch (e) { console.warn(e); NET.noCoop = true; }
 };
 NET.setReady = async function (v) {
   try {
     if (NET.lobbyOwner) await R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), !!v);
     else if (NET.lobbyInfo) await R.update(r(`lobbies/${NET.user.uid}/info`), { r: !!v });
-  } catch (e) { console.warn(e); window.say('Bereit setzen fehlgeschlagen'); }
+  } catch (e) { console.warn(e); NET.noCoop = true; window.say('Bereit geht erst, wenn die neuen Firebase-Regeln veröffentlicht sind'); }
 };
 NET.clearReady = () => { if (NET.lobbyOwner) R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), false).catch(() => {}); else if (NET.lobbyInfo) R.update(r(`lobbies/${NET.user.uid}/info`), { r: false }).catch(() => {}); };
 // Mitspieler im Dungeon: eigene Position ca. 6x pro Sekunde

@@ -1578,7 +1578,7 @@ function drawLobby(x,y,lw,ch,k){
  for(let i=0;i<4;i++){const by=top+i*(sh+gap),m=team[i];box(x,by,lw,sh,12,m?CLASSES[cls(m)].col:'#e6def2',2.5);
   if(m){const old=P.weapon,c=cls(m),sc=Math.min(.7,sh/130);P.weapon=c===P.cls?P.weapon:c[0]+'0';g.save();g.translate(x+lw/2,by+sh*.5);g.scale(sc,sc);drawHero('down',false,0,0,1.57,c);g.restore();P.weapon=old;
    const nm=m.n.slice(0,lw>120?11:7);txt(nm,x+lw/2-(isVip(m.u)?6:0),by+sh-24,11);if(isVip(m.u))badge(x+lw/2+textW(nm,11)/2+4,by+sh-24,14);txt('Lv '+m.l,x+lw/2,by+sh-10,10,'#ffe9a8');if(m.u===(NETS()?.user?.uid)||!NETS()&&i==0)box(x+4,by+4,34,15,7,'#ffc83d',0),txt('Du',x+21,by+12,10,INK,'center',0);
-   if(team.length>1){const rr=!!m.r;ell(x+lw-15,by+15,10,10,rr?'#5fc46a':'#d6d0e0',2);if(rr)checkMark(x+lw-15,by+15)}}
+   if(team.length>1&&!NETS()?.noCoop){const rr=!!m.r;ell(x+lw-15,by+15,10,10,rr?'#5fc46a':'#d6d0e0',2);if(rr)checkMark(x+lw-15,by+15)}}
   else{icon('plus',x+lw/2,by+sh/2-5,Math.min(34,sh*.4));txt('Frei',x+lw/2,by+sh-12,12,'#6b4a7a','center',0);buttons.push({x,y:by,w:lw,h:sh,fn:()=>{dgView='server';dgNote.t=0}})}}
  const by=y+ch-fb+6;
  if(guest)btn(x,by,lw,fb-8,'Verlassen','#e8584f',()=>NET.leaveLobby());
@@ -1586,7 +1586,7 @@ function drawLobby(x,y,lw,ch,k){
 }
 const grpSize=()=>party().length,isGuest=()=>!!(NETS()&&NET.lobbyOwner);
 function drawDungeon(){
- const _n=NETS();if(_n){if(isGuest()){const s=_n.lobbyInfo?.s;if(typeof s=='number'&&s!==dgSel)dgSel=clamp(s,0,DGN-1)}else if(_n.lobbyInfo&&_n.pubSel!==dgSel){_n.pubSel=dgSel;_n.setSel(dgSel)}}
+ const _n=NETS();if(_n){if(isGuest()){const s=_n.lobbyInfo?.s;if(typeof s=='number'&&s!==dgSel)dgSel=clamp(s,0,DGN-1)}else if(_n.lobbyInfo&&!_n.noCoop&&_n.pubSel!==dgSel){_n.pubSel=dgSel;_n.setSel(dgSel)}}
  g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
  const w=Math.min(720,W-16),h=Math.min(540,H-12),x=(W-w)/2,y=(H-h)/2,k=Math.min(1,h/540);
  box(x,y,w,h,20,'#fff6e0',4);
@@ -1624,7 +1624,7 @@ function drawDungeon(){
   if(J.boss)icon('crown',bx+10,by+9,15);if(i<done)checkMark(bx+cw-10,by+10);else if(!op)lockIcon(bx+cw-10,by+10,.65);
   buttons.push({x:bx,y:by,w:cw,h:cellH,fn:()=>{if(isGuest())return soon('Nur der Gruppenleiter wählt aus');dgSel=i;beep(600,.06,'triangle',.06)}})}
  const bh=Math.max(42,52*k),by=y+h-bh-12;
- const grp=grpSize()>1,me=party().find(m=>m.u===NETS()?.user?.uid)||{},why=()=>soon(dgSel>done?'Schaffe zuerst Ebene '+(done%PER+1)+' in Kapitel '+((done/PER|0)+1):'Du brauchst Level '+(I.lvl-5));
+ const grp=grpSize()>1&&!NETS()?.noCoop,me=party().find(m=>m.u===NETS()?.user?.uid)||{},why=()=>soon(dgSel>done?'Schaffe zuerst Ebene '+(done%PER+1)+' in Kapitel '+((done/PER|0)+1):'Du brauchst Level '+(I.lvl-5));
  if(grp){const wait=party().filter(m=>!m.r).length;
   if(!open)btn(rx,by,rw,bh,'Gesperrt','#c4bfd0',why);
   else btn(rx,by,rw,bh,me.r?'Nicht bereit':'Bereit',me.r?'#ffb627':'#5fc46a',()=>NET.setReady(!me.r));
