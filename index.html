@@ -184,10 +184,7 @@ function interactNPC(n){
   if(P.quest==0)talk(n.name,'Willkommen in der Farmwelt! Besiege '+j.need+' '+j.text+'. Dafür gibt es '+j.coins+' Münzen.',[{label:'Annehmen',fn(){P.quest=1;P.count=0}},{label:'Später'}]);
   else if(P.quest==2)talk(n.name,'Gut gemacht! Hier ist deine Belohnung.',[{label:'Abholen',fn(){reward(j.coins,Math.round(needXP()*.12),P.pot<10?1:0);P.quest=0;P.count=0;P.job++}}]);
   else talk(n.name,j.text+': '+P.count+' / '+j.need+'. Monster lassen manchmal Waffen fallen!');
- } else if(n.id=='smith'){
-  const price=Math.round(80*Math.pow(P.sword+1,2.2));
-  if(P.sword>=30)talk(n.name,'Stärker kann ich deine Waffen nicht mehr machen!');
-  else talk(n.name,'Alle Waffen um 5% verstärken (Stufe '+(P.sword+1)+' von 30)? Kostet '+price+' Münzen. Du hast '+P.coins+'.',[{label:'Schmieden',fn(){if(P.coins>=price){P.coins-=price;P.sword++;jingle([196,392,784]);say('Waffen verstärkt!')}else say('Zu wenig Münzen')}},{label:'Später'}]);
+ } else if(n.id=='smith'){openSmith()
  } else talk(n.name,'Du siehst müde aus! Ich heile dich gratis. Ein Trank kostet '+(25+P.lvl*8)+' Münzen.',[{label:'Heilen',fn(){P.hp=P.max;jingle([440,554,659])}},{label:'Trank kaufen',fn(){const c=25+P.lvl*8;if(P.pot>=10)say('Maximal 10 Tränke');else if(P.coins>=c){P.coins-=c;P.pot++;say('+1 Trank')}else say('Zu wenig Münzen')}},{label:'Tschüss'}]);
 }
 function gainXP(n){if(P.lvl>=MAXLVL)return;P.xp+=n;while(P.xp>=needXP()&&P.lvl<MAXLVL){P.xp-=needXP();P.lvl++;refreshStats();P.hp=P.max;say(P.lvl==10?'LEVEL 10! Zweiter Zauberplatz frei':'LEVEL '+P.lvl+'!');jingle([392,523,659,784,1047]);burst(P.x,P.y-20,'#ffe45c',30,220)}}
@@ -514,6 +511,7 @@ addEventListener('keydown',e=>{
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
  if(state=='stable'){if(k=='e'||k=='escape')state='play';return}
+ if(state=='smith'){if(k=='e'||k=='escape')closeSmith();return}
  if(state=='dungeon'){if(k=='p'||k=='escape')state='play';return}
  if(state=='dgend'){if(k=='escape')dgLeave();return}
  if(state=='loot'){if((k=='enter'||k=='e')&&loot.t>2.6)closeLoot(true);return}
@@ -562,7 +560,7 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 /* ---------- Update ---------- */
 const cam={x:0,y:0};let saveT=0;
 function update(dt){
- time+=dt;shake=Math.max(0,shake-dt);menuNote.t-=dt;if(state=='play'||state=='stable'||state=='admin')toast.t-=dt;if(state=='loot')updateLoot(dt);dgNote.t-=dt;
+ time+=dt;shake=Math.max(0,shake-dt);menuNote.t-=dt;if(state=='play'||state=='stable'||state=='admin')toast.t-=dt;if(state=='loot')updateLoot(dt);if(state=='smith')updateSmith(dt);dgNote.t-=dt;
  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.t-=dt}parts=parts.filter(p=>p.t>0);
  for(const t of texts){t.y-=40*dt;t.t-=dt}texts=texts.filter(t=>t.t>0);
  if(state!='play')return;
@@ -975,6 +973,7 @@ function drawBody(e){
  if(e.hp<e.max&&e.kind!='king'){box(e.x-18,e.y-r-24,36,7,3,'#4a2f4f',2);g.fillStyle='#ff5d5d';g.fillRect(e.x-16,e.y-r-22.5,32*Math.max(0,e.hp/e.max),4)}
 }
 function drawNPC(n){
+ if(n.id=='smith'){drawSmithNPC(n);return}
  const b=Math.sin(time*2.5+n.x)*2;shadow(n.x,n.y+13,17);g.save();g.translate(n.x,n.y+b);
  const body={elder:'#8a5fbf',smith:'#c96a3a',healer:'#ff8fb3',stable:'#4f9e5a'}[n.id];
  poly([[-16,14],[-10,-10],[10,-10],[16,14]],body);
@@ -1151,6 +1150,107 @@ function drawAccount(){
  bigBtn(b.x+40,b.y+b.h-66,b.w-80,44,'Abmelden',null,'#e8584f','#a8332e',()=>NET.logout(),17);
 }
 
+/* ---------- Schmied-Figur ---------- */
+function drawAnvil(x,y,sc){
+ g.save();g.translate(x,y);g.scale(sc,sc);
+ ell(0,15,27,6,'rgba(0,0,0,.3)',0);box(-12,3,24,12,3,'#4b4760');poly([[-9,3],[9,3],[6,-6],[-6,-6]],'#5d5870');
+ poly([[-24,-16],[16,-16],[29,-12],[16,-6],[-16,-6],[-20,-10]],'#9a9ab2');box(-24,-17,40,4,2,'#c4c4d6',2);
+ g.restore();
+}
+function drawSmithNPC(n){
+ const ph=(time*1.5)%1,up=ph<.6?(1-Math.cos(ph/.6*Math.PI))/2:ph<.7?1-(ph-.6)/.1:0,ang=.15-1.5*up,bob=Math.sin(time*3)*1.2,ax=n.x+54,ay=n.y+8;
+ drawAnvil(ax,ay,.9);
+ // glühendes Eisen und Funken beim Schlag
+ g.globalAlpha=.5+.3*Math.sin(time*5);ell(ax-2,ay-16,10,2.5,'#ff9f3c',0);g.globalAlpha=1;
+ if(ph>.7){const k=(ph-.7)/.3;g.globalAlpha=1-k;for(let i=0;i<7;i++){const a=-Math.PI*(.1+.8*i/6),r=k*34;ell(ax-4+Math.cos(a)*r,ay-16+Math.sin(a)*r+k*k*18,2.2,2.2,i%2?'#ffd23f':'#ff9f3c',0)}g.globalAlpha=1}
+ shadow(n.x,n.y+13,20);g.save();g.translate(n.x,n.y+bob);
+ // Körper, Hemd, Lederschürze
+ poly([[-19,14],[-15,-10],[15,-10],[19,14]],'#7a8bb0');
+ for(const sx of [-1,1])ell(sx*17,-5,7,8,'#e3a674');
+ poly([[-12,15],[-10,-8],[10,-8],[12,15]],'#9a6236');box(-12,3,24,4,1,'#4a2f20',2);ell(-6,-2,1.6,1.6,'#d9a441',0);ell(6,-2,1.6,1.6,'#d9a441',0);box(-5,5,10,8,2,'#7c4f30',1.5);
+ ell(-17,3,6,5,'#e3a674');
+ // Kopf: Stirnband, buschige Brauen, Bart
+ ell(0,-22,15,14,'#e3a674');
+ g.beginPath();g.moveTo(-13,-19);g.quadraticCurveTo(-14,-3,0,0);g.quadraticCurveTo(14,-3,13,-19);g.quadraticCurveTo(0,-12,-13,-19);g.fillStyle='#5a3a22';g.fill();g.lineWidth=3;g.strokeStyle=INK;g.stroke();
+ eyes(0,-26,5,3);g.lineWidth=3;g.lineCap='round';for(const sx of [-1,1]){g.beginPath();g.moveTo(sx*2,-31);g.lineTo(sx*9,-32);g.stroke()}
+ ell(0,-21,3,2.4,'#d58e5c',1.5);ell(-8,-17,3,2,'rgba(43,29,46,.35)',0);
+ box(-16,-37,32,7,3,'#e8584f');poly([[14,-35],[24,-39],[22,-31]],'#e8584f',2);
+ g.restore();
+ // Arm mit Hammer
+ g.save();g.translate(n.x+13,n.y-6+bob);g.rotate(ang);
+ box(-4,-4,22,9,4,'#e3a674',2.5);box(16,-3,30,6,3,'#9a6236',2);box(38,-12,13,24,4,'#8a8aa0',3);box(38,-12,4,24,2,'#c4c4d6',0);ell(18,0,5,5,'#e3a674',2);
+ g.restore();
+ txt(n.name,n.x,n.y+30,12);
+}
+
+/* ---------- Schmiede: Waffen verstärken mit Animation ---------- */
+let sm=null;
+const smPrice=()=>Math.round(80*Math.pow(P.sword+1,2.2));
+const smPower=v=>Math.round((12+P.lvl*2.5)*strength(weapon())*(1+v*.05)*(setBonus()?1.12:1));
+const ease3=k=>1-Math.pow(1-clamp(k,0,1),3);
+function openSmith(){state='smith';sm={t:0,run:false,from:P.sword,sp:[],flash:0,glow:0,note:{t:0,s:''},idle:0,geo:null};joy=null;held=null;beep(260,.1,'triangle',.07,100)}
+function closeSmith(){state='play';sm=null;save()}
+function smSpark(x,y,n,big){for(let i=0;i<n;i++){const a=rnd(-Math.PI*.95,-Math.PI*.05),v=rnd(90,big?460:300);sm.sp.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:rnd(.35,.85),c:Math.random()<.5?'#ffd23f':'#ff9f3c'})}}
+function smithDo(){
+ if(!sm||sm.run||P.sword>=30)return;const price=smPrice();
+ if(P.coins<price){sm.note={t:2,s:'Zu wenig Münzen'};beep(200,.15,'square',.06,-80);return}
+ // Münzen und Stufe ändern sich gemeinsam und werden sofort gespeichert, die Animation ist nur Show
+ P.coins-=price;P.sword++;sm.from=P.sword-1;sm.run=true;sm.t=0;sm.hit=0;save();
+}
+function updateSmith(dt){
+ sm.idle+=dt;sm.note.t-=dt;sm.flash=Math.max(0,sm.flash-dt*1.6);sm.glow=clamp(sm.glow+(sm.run?dt*.6:-dt*1.2),0,1);
+ for(const q of sm.sp){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=700*dt;q.t-=dt}sm.sp=sm.sp.filter(q=>q.t>0);
+ if(!sm.run||!sm.geo)return;
+ const t0=sm.t;sm.t+=dt;
+ for(let k=0;k<3;k++){const tk=.36+.5*k;if(t0<tk&&sm.t>=tk){smSpark(sm.geo.hx,sm.geo.hy,k==2?34:14,k==2);shake=.12+k*.08;beep(150+k*70,.14,'square',.09,-60);beep(1000+k*250,.07,'triangle',.05)}}
+ if(t0<1.85&&sm.t>=1.85){sm.flash=1;smSpark(sm.geo.wx,sm.geo.wy,40,true);jingle([523,659,784,1047,1319]);shake=.3}
+ if(sm.t>3)sm.run=false;
+}
+function drawSmith(){
+ const t=sm.t,run=sm.run;
+ g.fillStyle='rgba(29,22,50,.78)';g.fillRect(0,0,W,H);
+ const w=Math.min(380,W-20),h=Math.min(580,H-14),x=(W-w)/2,y=(H-h)/2;
+ box(x,y,w,h,20,'#fff6e0',4);txt('Schmiede',x+18,y+28,22,INK,'left',0);btn(x+w-96,y+11,84,34,'Zurück','#e8584f',closeSmith);
+ // Szene
+ const sx=x+12,sy=y+54,sw=w-24,sh=Math.max(120,Math.min(200,h-310)),ax=sx+sw*.42,ay=sy+sh-26,topY=ay-16*1.5,px=sx+sw-22,py=topY-14,L=px-(ax+8)-1;
+ sm.geo={hx:ax+8,hy:topY,wx:ax-4,wy:topY-30};
+ g.save();g.beginPath();g.roundRect(sx,sy,sw,sh,16);g.clip();
+ const gr=g.createLinearGradient(0,sy,0,sy+sh);gr.addColorStop(0,'#2b1d38');gr.addColorStop(1,'#5a2a2e');g.fillStyle=gr;g.fillRect(sx,sy,sw,sh);
+ g.strokeStyle='rgba(255,255,255,.07)';g.lineWidth=2;for(let r=0;r<6;r++){const yy=sy+r*(sh/5);g.beginPath();g.moveTo(sx,yy);g.lineTo(sx+sw,yy);g.stroke();for(let c=0;c<8;c++){const xx=sx+((c*sw/6+(r%2)*sw/12)%sw);g.beginPath();g.moveTo(xx,yy);g.lineTo(xx,yy+sh/5);g.stroke()}}
+ g.globalAlpha=.25+.45*sm.glow+Math.sin(time*6)*.04;const rg=g.createRadialGradient(ax,topY-10,5,ax,topY-10,sw*.55);rg.addColorStop(0,'#ff9f3c');rg.addColorStop(1,'rgba(255,100,40,0)');g.fillStyle=rg;g.fillRect(sx,sy,sw,sh);g.globalAlpha=1;
+ icon('fire',sx+34,ay-4,46+Math.sin(time*9)*4);
+ g.translate(CFG.shake?rnd(-shake,shake)*8:0,CFG.shake?rnd(-shake,shake)*8:0);
+ drawAnvil(ax,ay,1.5);
+ // Waffe auf dem Amboss
+ const wp=weapon(),col=RAR[wp.rar].c,bob=run?0:Math.sin(sm.idle*2.4)*4,pop=1+sm.flash*.28,wx=ax-4,wy=topY-30+bob;
+ g.globalAlpha=.2+.55*sm.glow;ell(wx,wy,64,44,'#ff7a2b',0);g.globalAlpha=sm.flash*.7;ell(wx,wy,80*(2-sm.flash),56*(2-sm.flash),col,0);g.globalAlpha=1;
+ g.save();g.translate(wx,wy);g.scale(pop,pop);weaponIcon(wp,0,0,108);g.restore();
+ if(sm.glow>0){g.globalAlpha=sm.glow*.45;g.save();g.translate(wx,wy);g.scale(pop,pop);g.globalCompositeOperation='lighter';weaponIcon(wp,0,0,108);g.restore();g.globalCompositeOperation='source-over';g.globalAlpha=1}
+ // Hammer: drei Schläge, dann Ruhe
+ let up=0;if(run&&t<1.6){const k=(t%.5)/.5;up=k<.5?ease3(k/.5):k<.72?1-(k-.5)/.22:0}else if(run)up=.4*ease3((t-1.6)/.4);
+ const ang=run?.05+1.15*up:.55+Math.sin(sm.idle*2)*.04;
+ g.save();g.translate(px,py);g.rotate(ang);
+ box(-L,-4,L+16,8,4,'#9a6236',2.5);box(-L-14,-14,30,28,6,'#8a8aa0',3);box(-L-14,-14,8,28,3,'#c4c4d6',0);box(4,-5,14,10,4,'#5a3a22',2);
+ g.restore();
+ for(const q of sm.sp){g.globalAlpha=Math.min(1,q.t*3);ell(q.x,q.y,3,3,q.c,0)}g.globalAlpha=1;
+ if(run&&t>1.85){const k=t-1.85;g.globalAlpha=Math.max(0,1-k/.9);txt('+'+P.sword,wx,wy-52-k*34,30,'#ffe45c','center',6);g.globalAlpha=1;for(let i=0;i<5;i++){const a=t*2+i*TAU/5;icon('sparkle',wx+Math.cos(a)*(50+k*30),wy+Math.sin(a)*34,12+Math.sin(t*8+i)*5)}}
+ g.restore();
+ // Werte
+ const done=ease3((t-1.6)/.5),v=run?sm.from+(P.sword-sm.from)*(t>1.6?done:0):P.sword,shown=run&&t<1.85?sm.from:P.sword,max=P.sword>=30;
+ let iy=sy+sh+12;
+ box(sx,iy,sw*.4,54,14,'#e6def2',2.5);txt('Stufe',sx+sw*.2,iy+14,12,'#6b4a7a','center',0);txt('+'+shown,sx+sw*.2,iy+36,26,INK,'center',0);
+ if(!max){poly([[sx+sw*.43,iy+17],[sx+sw*.5,iy+27],[sx+sw*.43,iy+37]],'#4a2f4f',2);box(sx+sw*.6,iy,sw*.4,54,14,'#ffe9a8',2.5);txt('Nächste',sx+sw*.8,iy+14,12,'#8a5a00','center',0);txt('+'+(shown+1),sx+sw*.8,iy+36,26,'#8a5a00','center',0)}
+ else txt('Maximal',sx+sw*.78,iy+27,20,'#8a5a00','center',0);
+ iy+=64;box(sx,iy,sw,20,10,'#4a2f4f',2.5);if(v>0)box(sx+2,iy+2,Math.max(14,(sw-4)*v/30),16,8,'#ffb627',0);txt(Math.round(v)+' / 30',sx+sw/2,iy+11,12);
+ iy+=30;const pa=Math.round(smPower(Math.floor(v))+(smPower(Math.floor(v)+1)-smPower(Math.floor(v)))*(v%1)),pb=max?pa:smPower(P.sword+1);
+ box(sx,iy,sw,40,12,'#e6def2',2.5);txt('Angriff',sx+14,iy+20,14,INK,'left',0);txt(String(pa),sx+sw*.5,iy+20,20,INK,'center',0);
+ if(!max){txt('→ '+pb,sx+sw*.74,iy+20,17,'#2f8a3a','center',0);txt('+'+(pb-pa),sx+sw-14,iy+20,13,'#2f8a3a','right',0)}
+ iy+=48;txt('Verstärkt alle deine Waffen um 5% pro Stufe',W/2,iy+6,12,'#6b4a7a','center',0);
+ const by=y+h-52-12;
+ if(!max){const price=smPrice(),ok=P.coins>=price;icon('coin',sx+18,by-17,20);txt(String(price),sx+34,by-16,16,ok?'#c78a00':'#d9434e','left',0);txt('Du hast '+P.coins,sx+sw,by-16,13,'#6b4a7a','right',0)}
+ btn(sx,by,sw,52,max?'Maximale Stufe':run?'Schmiedet...':'Schmieden',max||run?'#c4bfd0':P.coins>=smPrice()?'#5fc46a':'#d9a066',smithDo);
+ if(sm.note.t>0){const nw=Math.min(sw,240);box(W/2-nw/2,by-64,nw,34,12,'#3b2440');txt(sm.note.s,W/2,by-47,14,'#ffe45c')}
+}
 /* ---------- Admin-Panel (nur für den Besitzer, ändert nur den eigenen Spielstand) ---------- */
 const isOwner=()=>!!NETS()?.isOwner?.();
 let adminBack='play';
@@ -1692,6 +1792,7 @@ function render(){
  if(state=='dgend'){buttons=[];drawDgEnd()}
  if(state=='map'){buttons=[];drawBigMap()}
  if(state=='stable'){buttons=[];drawStable()}
+ if(state=='smith'){buttons=[];drawSmith()}
  netHUD();invitePopup();if(state=='play')testBadge(205);
 }
 /* ---------- Update-Hinweis: erkennt eine neue Version auf dem Server und bietet das Neuladen an ---------- */
