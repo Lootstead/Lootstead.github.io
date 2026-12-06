@@ -128,7 +128,7 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
 const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0 });
 
 let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = false, busy = false,
@@ -284,12 +284,12 @@ let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, a
 const r = p => R.ref(db, p);
 
 function publicState() {
-  const P = window.P_();
+  const P = window.P_(), Q = window.packPos();
   const atk = P.atk > 0;
   if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 17280 * Reittier (passt in die alten Regeln)
   wasAtk = atk;
   return { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
-    x: Math.round(P.x) / 8, y: Math.round(P.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 17280 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
+    x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 17280 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
 }
 
 // Voller Server zuerst: der mit den meisten Spielern, der noch Platz hat
@@ -388,7 +388,16 @@ function listenSocial() {
     if (wasOffline) { wasOffline = false; joinServer().catch(e => console.error(e)); }
   });
   watchLobby(NET.user.uid);
+  // Globale Nachrichten des Besitzers: kommen bei jedem an, egal auf welchem Server
+  R.onChildAdded(r('global'), s => { const v = s.val(); if (v && v.t && Date.now() - (v.ts || 0) < 20000) window.globalMsg(v.n, v.t); });
 }
+NET.sendGlobal = async text => {
+  if (!NET.isOwner()) throw new Error('nur Besitzer');
+  text = String(text).trim().slice(0, 120); if (!text) return;
+  const old = (await R.get(r('global'))).val() || {};
+  for (const [k, v] of Object.entries(old)) if (Date.now() - (v.ts || 0) > 60000) R.remove(r('global/' + k)).catch(() => {});
+  await R.set(r('global/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), { n: NET.name, t: text, ts: R.serverTimestamp() });
+};
 
 function watchLobby(owner) {
   if (lobbyUnsub) lobbyUnsub();

@@ -62,6 +62,7 @@ const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',na
 const spawnPos=()=>({x:CX*T,y:CY*T});
 function setWorld(name){
  if(name===worldName)return;
+ if(DG){dgCollect();DG=null;state='play'}
  worldName=name;worldSeed=2166136261;for(const c of 'lootstead-'+name)worldSeed=Math.imul(worldSeed^c.charCodeAt(0),16777619)|0;
  chests=[];bosses=[];deadUntil.clear();obj.fill(0);
  // 1. Biome, Seen, Pflanzen
@@ -106,7 +107,7 @@ function setWorld(name){
  Object.assign(P,spawnPos());miniDirty=true;spawnAll();
 }
 // Nur Monster in der Nähe existieren
-let king=null,streamT=0;
+let king=null,streamT=0,DG=null; // DG = laufender Dungeon
 function spawnAll(){enemies=[];shots=[];drops=[];king=null;loaded.clear();streamT=0}
 function stream(){
  const px=Math.floor(P.x/T/CH),py=Math.floor(P.y/T/CH),now=Date.now();
@@ -116,17 +117,17 @@ function stream(){
  if(king&&dist(king,P)>45*T){enemies=enemies.filter(e=>e!==king&&!e.minion);king=null}
  if(!king)for(const b of bosses)if(b.until<now&&dist(b,P)<22*T){king=spawn('king',b.x,b.y,zoneLevel(b.x,b.y)+3);king.boss=b;king.col=b.col;king.name=b.name;break}
 }
-function solidAt(px,py){const x=Math.floor(px/T),y=Math.floor(py/T);if(x<0||y<0||x>=MW||y>=MH)return true;return map[id(x,y)]==2||SOLID[obj[id(x,y)]]}
+function solidAt(px,py){const x=Math.floor(px/T),y=Math.floor(py/T);if(x<0||y<0||x>=MW||y>=MH)return true;const t=map[id(x,y)];return t==2||t==10||t==11||SOLID[obj[id(x,y)]]}
 function blocked(x,y,r){return solidAt(x-r,y-r*.6)||solidAt(x+r,y-r*.6)||solidAt(x-r,y+r*.6)||solidAt(x+r,y+r*.6)}
 function move(e,dx,dy){if(!blocked(e.x+dx,e.y,e.r))e.x+=dx;if(!blocked(e.x,e.y+dy,e.r))e.y+=dy}
 function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){s=Math.random().toString(36).slice(2,8);localStorage.setItem('lootstead-seed',s)}}catch(e){s='gast'}return'gast-'+s}
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,quest:0,count:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',dun:0,fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pot','sword','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pot','sword','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','dun'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -141,7 +142,7 @@ addEventListener('storage',e=>{if(e.key===TAB_KEY)tabLock()});
 addEventListener('visibilitychange',()=>{if(!document.hidden)tabLock()});
 addEventListener('focus',()=>tabLock());
 window.staleTab=staleTab;
-function save(){if(staleTab()){tabLock();return}if(testMode)return;try{const o={};FIELDS.forEach(f=>o[f]=P[f]);if(window.NET&&NET.user){NET.save(o);return}localStorage.setItem(SAVE,JSON.stringify(o))}catch(e){}}
+function save(){if(staleTab()){tabLock();return}if(testMode)return;try{const o={};FIELDS.forEach(f=>o[f]=P[f]);if(DG){o.x=DG.farm.x;o.y=DG.farm.y}if(window.NET&&NET.user){NET.save(o);return}localStorage.setItem(SAVE,JSON.stringify(o))}catch(e){}}
 let hasSave=false;try{const o=JSON.parse(localStorage.getItem(SAVE));if(o){FIELDS.forEach(f=>{if(f in o)P[f]=o[f]});hasSave=true;if(o.ver!==2){P.quest=0;P.count=0}P.sword=Math.min(30,P.sword);if(P.cls){P.max=maxHP(P.cls);P.hp=Math.min(P.hp,P.max)}}}catch(e){}
 
 /* ---------- Gegner ---------- */
@@ -150,6 +151,10 @@ const KINDS={
  shroom:{hp:105,dmg:12,spd:72,xp:24,r:16,col:'#e8584f'},
  wolf:{hp:175,dmg:17,spd:122,xp:42,r:17,col:'#8c93b5'},
  skull:{hp:280,dmg:21,spd:85,xp:66,r:16,col:'#f1ead2'},
+ bat:{hp:34,dmg:9,spd:150,xp:14,r:12,col:'#7a5ca8'},
+ golem:{hp:520,dmg:26,spd:46,xp:90,r:22,col:'#9aa0b8'},
+ hexer:{hp:150,dmg:15,spd:70,xp:55,r:14,col:'#b564d9'},
+ beetle:{hp:210,dmg:22,spd:75,xp:50,r:16,col:'#4a8f6a'},
  king:{hp:3200,dmg:30,spd:70,xp:600,r:44,col:'#b564d9'}};
 let rings=[],enemies=[],shots=[],parts=[],texts=[],drops=[];
 function spawn(kind,x,y,lvl=zoneLevel(x,y),elite=false){
@@ -193,12 +198,12 @@ function burst(x,y,col,n,sp){for(let i=0;i<n;i++){const a=rnd(0,TAU),v=rnd(.2,1)
 function float(x,y,s,col){texts.push({x,y,s,col,t:.8})}
 function hurtEnemy(e,d,nx,ny){
  if(e.dead)return;d=Math.round(d*rnd(.85,1.2));e.hp-=d;e.hit=.15;e.aggro=true;
- const kb=e.kind=='king'?40:200;e.kx=nx*kb;e.ky=ny*kb;float(e.x,e.y-e.r-14,d,'#fff');burst(e.x,e.y,KINDS[e.kind].col,7,160);beep(180,.08,'square',.06,-90);
+ const kb=e.kind=='king'?40:e.kind=='golem'?70:200;e.kx=nx*kb;e.ky=ny*kb;float(e.x,e.y-e.r-14,d,'#fff');burst(e.x,e.y,KINDS[e.kind].col,7,160);beep(180,.08,'square',.06,-90);
  if(e.hp<=0)kill(e);
 }
 function kill(e){
  const k=KINDS[e.kind];e.dead=e.kind=='king'?1e9:30;if(e.sid)deadUntil.set(e.sid,Date.now()+30000);burst(e.x,e.y,k.col,e.kind=='king'?90:20,260);gainXP(killXP(e));beep(300,.2,'sawtooth',.05,-220);
- for(let i=0;i<(e.kind=='king'?25:2);i++)drops.push({x:e.x,y:e.y,vx:rnd(-90,90),vy:rnd(-90,90),type:'coin',t:0,v:Math.max(1,Math.round({slime:1,shroom:2,wolf:2,skull:3,king:8}[e.kind]*(1+e.lvl*.12)*(e.elite?5:1)))});
+ for(let i=0;i<(e.kind=='king'?25:2);i++)drops.push({x:e.x,y:e.y,vx:rnd(-90,90),vy:rnd(-90,90),type:'coin',t:0,v:Math.max(1,Math.round({slime:1,shroom:2,wolf:2,skull:3,bat:1,golem:4,hexer:3,beetle:3,king:8}[e.kind]*(1+e.lvl*.12)*(e.elite?5:1)))});
  if(Math.random()<.18)drops.push({x:e.x,y:e.y,vx:0,vy:0,type:'heart',t:0});
  dropWeapon(e);
  if(P.quest==1&&job().kind==e.kind&&!e.minion)progress();
@@ -217,6 +222,7 @@ function progress(){P.count++;if(P.count>=job().need){P.quest=2;say('Auftrag erf
 function hurtPlayer(d,x,y){
  if(P.inv>0||P.god||state!='play')return;d=Math.max(1,Math.round(d*(1-defense())));if(P.shield>0){const a=Math.min(P.shield,d);P.shield-=a;d-=a;float(P.x,P.y-56,'-'+a,'#8fd0ff')}P.hp-=d;P.inv=.8;shake=.3;float(P.x,P.y-40,'-'+d,'#ff5d5d');beep(120,.18,'sawtooth',.08,-60);
  const a=Math.atan2(P.y-y,P.x-x);move(P,Math.cos(a)*16,Math.sin(a)*16);
+ if(P.hp<=0&&DG){P.hp=0;dgLose();return}
  if(P.hp<=0){P.hp=0;P.riding=false;P.coins=Math.floor(P.coins*.8);talk('Autsch!','Du wurdest besiegt und ins Dorf getragen. Dabei sind ein paar Münzen verloren gegangen.',[{label:'Weiter',fn(){Object.assign(P,spawnPos());streamT=0;P.hp=P.max;P.inv=2;spawnAll();enemies=enemies.filter(e=>!e.minion);shots=[]}}])}
 }
 function nearestEnemy(range,from=P,skip){let best=null,bd=range;for(const e of enemies)if(!e.dead&&e!==skip){const d=dist(e,from)-e.r;if(d<bd){bd=d;best=e}}return best}
@@ -260,7 +266,7 @@ function nearThing(){
 function action(a){
  if(state=='title'){startGame();return}
  if(state!='play')return;
- if(a=='atk')attack();if(a=='fire')skill();if(a=='sp1')castSpell(0);if(a=='sp2')castSpell(1);if(a=='dungeon')openDungeon();if(a=='map')openMap();if(a=='bag')openInv();if(a=='dash')dodge();if(a=='pot')drink();if(a=='mount')toggleMount();
+ if(a=='atk')attack();if(a=='fire')skill();if(a=='sp1')castSpell(0);if(a=='sp2')castSpell(1);if(a=='dungeon')DG?dgAskLeave():openDungeon();if(a=='map'&&!DG)openMap();if(a=='bag')openInv();if(a=='dash')dodge();if(a=='pot')drink();if(a=='mount')toggleMount();
  if(a=='use'){const t=nearThing();if(t)t.fn()}
  if(a=='mute')setCfg('sound',!CFG.sound);if(a=='menu')openMenu();if(a=='admin')openAdmin();
 }
@@ -286,7 +292,7 @@ function castSpell(slot){
   case'cloud':zone(tx,ty,95,6,.5,z=>around(z.x,z.y,z.r,e=>spellHit(e,D,0,0)));break;
   case'orbit':zone(P.x,P.y,90,7,.3,z=>around(z.x,z.y,z.r,(e,nx,ny)=>spellHit(e,D,nx*.3,ny*.3)),{follow:true});break;
   case'chain':{let from=P;const seen=new Set();for(let i=0;i<4+(spellLv(s.id)>>1);i++){let best=null,bd=260;for(const e of enemies)if(!e.dead&&!seen.has(e)){const d=dist(e,from);if(d<bd){bd=d;best=e}}if(!best)break;seen.add(best);for(let k=0;k<=10;k++)parts.push({x:from.x+(best.x-from.x)*k/10+rnd(-6,6),y:from.y+(best.y-from.y)*k/10+rnd(-6,6),vx:0,vy:0,t:.35,col:s.col,s:9});spellHit(best,D*Math.pow(.88,i),0,0);from=best}break}
-  case'blink':{for(let d=200;d>0;d-=20)if(!blocked(P.x+P.fx*d,P.y+P.fy*d,P.r)){burst(P.x,P.y,s.col,24,200);P.x+=P.fx*d;P.y+=P.fy*d;break}P.inv=Math.max(P.inv,.8);around(P.x,P.y,100,(e,nx,ny)=>spellHit(e,D,nx,ny));rings.push({r:100,t:.4,col:s.col});break}
+  case'blink':{let far=200;if(DG){far=0;while(far<200&&!blocked(P.x+P.fx*(far+20),P.y+P.fy*(far+20),P.r))far+=20}for(let d=far;d>0;d-=20)if(!blocked(P.x+P.fx*d,P.y+P.fy*d,P.r)){burst(P.x,P.y,s.col,24,200);P.x+=P.fx*d;P.y+=P.fy*d;break}P.inv=Math.max(P.inv,.8);around(P.x,P.y,100,(e,nx,ny)=>spellHit(e,D,nx,ny));rings.push({r:100,t:.4,col:s.col});break}
   case'rain':{const n=s.rar>4?14:8;for(let i=0;i<n;i++){const x=tx+rnd(-130,130)*(i?1:0),y=ty+rnd(-100,100)*(i?1:0);zone(x,y,60,.5+i*.12,99,null,{boom:()=>{around(x,y,60,(e,nx,ny)=>spellHit(e,D,nx,ny,'burn'));burst(x,y,s.col,18,240);shake=.15;beep(90,.15,'sawtooth',.05,-40)}})}break}
   case'lance':shots.push({x:P.x,y:P.y-10,vx:P.fx*560,vy:P.fy*560,t:.9,mine:true,r:20,dmg:D,kind:'lance',col:s.col,hit:new Set()});break;
   case'breath':{const base=Math.atan2(P.fy,P.fx);for(let i=-3;i<=3;i++){const a=base+i*.17;shots.push({x:P.x,y:P.y-10,vx:Math.cos(a)*380,vy:Math.sin(a)*380,t:.6,mine:true,r:12,dmg:D*.6,kind:'lance',col:s.col,hit:new Set()})}break}
@@ -360,6 +366,7 @@ function dismount(){
 }
 function toggleMount(){
  if(P.riding){dismount();return}
+ if(DG){say('Im Dungeon gibt es keine Reittiere');return}
  if(!mountById(P.mount)){say('Hol dir erst ein Reittier bei Stallmeisterin Rosa');return}
  P.riding=true;P.dash=0;burst(P.x,P.y,'#ffe45c',16,170);beep(420,.12,'sine',.07,380);
 }
@@ -508,6 +515,7 @@ addEventListener('keydown',e=>{
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
  if(state=='stable'){if(k=='e'||k=='escape')state='play';return}
  if(state=='dungeon'){if(k=='p'||k=='escape')state='play';return}
+ if(state=='dgend'){if(k=='escape')dgLeave();return}
  if(state=='loot'){if((k=='enter'||k=='e')&&loot.t>2.6)closeLoot(true);return}
  if(state=='dialog'){if(k=='enter'||k=='e'||k==' ')choose(0);if('123'.includes(k))choose(+k-1);return}
  const m={' ':'atk',j:'atk',f:'fire',k:'fire',shift:'dash',l:'dash',q:'pot',e:'use',m:'mute',i:'bag','1':'sp1','2':'sp2',p:'dungeon',n:'map',r:'mount',o:'admin'};if(m[k])action(m[k]);
@@ -549,13 +557,17 @@ function update(dt){
   if(e.burn>0){e.burn-=dt;e.bt-=dt;parts.push({x:e.x+rnd(-e.r,e.r),y:e.y-rnd(0,e.r),vx:0,vy:-30,t:.25,col:'#ff9f1c',s:6});if(e.bt<=0){e.bt=.5;const bd=Math.round(power()*.12);e.hp-=bd;float(e.x,e.y-e.r-14,bd,'#ffb627');if(e.hp<=0){kill(e);continue}}}
   e.slow=Math.max(0,(e.slow||0)-dt);
   const safe=Math.hypot(P.x-CX*T,P.y-CY*T)<20*T;
-  e.aggro=!safe&&(d<(e.kind=='king'?330:210)||(e.aggro&&d<400));
+  e.aggro=!!DG||!safe&&(d<(e.kind=='king'?330:210)||(e.aggro&&d<400));
   let vx=0,vy=0,sp=k.spd;
   if(e.aggro){vx=(P.x-e.x)/(d||1);vy=(P.y-e.y)/(d||1)}
   else{if(Math.random()<dt*.6){const back=Math.hypot(e.hx-e.x,e.hy-e.y)>120,a=back?Math.atan2(e.hy-e.y,e.hx-e.x):rnd(0,TAU),on=back||Math.random()<.6;e.wx=on?Math.cos(a):0;e.wy=on?Math.sin(a):0}vx=e.wx;vy=e.wy;sp*=.4}
   if(e.kind=='slime')sp*=Math.max(0,Math.sin(e.t*5))*1.8;
   if(e.kind=='wolf'&&e.aggro)sp*=(e.t%2.4<1.6)?1:.15;
   if(e.slow>0)sp*=.45;
+  if(e.kind=='bat'){sp*=Math.sin(e.t*7)>0?1.4:.25;const q=Math.sin(e.t*3.3)*.9,u=vx;vx-=vy*q;vy+=u*q}
+  if(e.kind=='golem'&&e.aggro&&e.cd<=0&&d<320){e.cd=3.4;shake=.25;rings.push({x:e.x,y:e.y,r:110,t:.4,col:'#c9c5d8'});beep(80,.4,'sawtooth',.09,-30);for(let i=0;i<10;i++){const a=i/10*TAU+e.t;shots.push({x:e.x,y:e.y,vx:Math.cos(a)*150,vy:Math.sin(a)*150,t:2,mine:false,r:9,dmg:Math.round(e.dmg*.55)})}}
+  if(e.kind=='hexer'&&e.aggro){if(d<190){vx=-vx;vy=-vy}else if(d<270)vx=vy=0;if(e.cd<=0){e.cd=2.3;beep(500,.15,'sine',.05,200);for(let i=-1;i<=1;i++){const a=Math.atan2(P.y-e.y,P.x-e.x)+i*.28;shots.push({x:e.x,y:e.y-8,vx:Math.cos(a)*230,vy:Math.sin(a)*230,t:2,mine:false,r:8,dmg:Math.round(e.dmg*.8)})}}}
+  if(e.kind=='beetle'&&e.aggro){if(e.ch>0){e.ch-=dt;if(e.ch>.7)vx=vy=0;else{vx=e.cx;vy=e.cy;sp*=4.2}}else if(e.cd<=0&&d<340){e.ch=1.2;e.cd=3.5;e.cx=(P.x-e.x)/(d||1);e.cy=(P.y-e.y)/(d||1)}}
   move(e,(vx*sp+e.kx)*dt,(vy*sp+e.ky)*dt);e.kx*=Math.pow(.002,dt);e.ky*=Math.pow(.002,dt);
   if(d<e.r+P.r+2&&!flying())hurtPlayer(e.dmg,e.x,e.y);
   if(e.aggro&&e.kind=='skull'&&e.cd<=0){e.cd=2.6;shots.push({x:e.x,y:e.y-8,vx:vx*210,vy:vy*210,t:2,mine:false,r:8,dmg:Math.round(e.dmg*.75)})}
@@ -565,9 +577,10 @@ function update(dt){
    if(--e.sp<=0){e.sp=3;if(enemies.filter(o=>o.minion&&!o.dead).length<4)for(let i=-1;i<=1;i+=2){const s=spawn('slime',e.x+i*60,e.y+20,e.lvl);if(blocked(s.x,s.y,s.r)){s.x=e.x;s.y=e.y}s.minion=true}}
   }
  }
- enemies=enemies.filter(e=>!(e.minion&&e.dead));
+ enemies=enemies.filter(e=>!((e.minion||e.dg)&&e.dead));
+ if(DG){dgTick(dt);if(state!='play')return}
  if(found&&(found.t-=dt)<=0)found=null;
- if((streamT-=dt)<=0){streamT=.4;stream()}
+ if(!DG&&(streamT-=dt)<=0){streamT=.4;stream()}
  for(const s of shots){
   s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;
   if(s.mine){parts.push({x:s.x+rnd(-4,4),y:s.y+rnd(-4,4),vx:0,vy:0,t:.22,col:Math.random()<.5?s.col:'#fff6c2',s:s.kind=='fire'?9:6});
@@ -598,7 +611,7 @@ const GROUND=[['#8fd85a','#86d052'],['#e8c88a','#e2c081'],['#4cb8f0','#46b0ea'],
 function drawGround(){
  const x0=Math.max(0,Math.floor(cam.x/T)),y0=Math.max(0,Math.floor(cam.y/T));
  for(let y=y0;y<Math.min(MH,y0+H/T+2);y++)for(let x=x0;x<Math.min(MW,x0+W/T+2);x++){
-  const t=map[id(x,y)],px=x*T,py=y*T;g.fillStyle=GROUND[t][(x+y)%2];g.fillRect(px,py,T+1,T+1);
+  const t=map[id(x,y)],px=x*T,py=y*T;if(t>9){drawDgTile(t,x,y,px,py);continue}g.fillStyle=GROUND[t][(x+y)%2];g.fillRect(px,py,T+1,T+1);
   if(t==2){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=3;g.beginPath();const o=Math.sin(time*2+x*1.7+y)*6;g.arc(px+24+o,py+20+(x*13+y*7)%14,9,.2*Math.PI,.8*Math.PI);g.stroke();
    g.fillStyle='#e9f8ff';const up=y>0?map[id(x,y-1)]:2;if(up!=2&&up!=5)g.fillRect(px,py,T,6)}
   if(t==5){g.strokeStyle='#6d4526';g.lineWidth=3;for(let i=8;i<T;i+=16){g.beginPath();g.moveTo(px+i,py);g.lineTo(px+i,py+T);g.stroke()}}
@@ -748,7 +761,7 @@ function giveItem(it){
  if(it.kind=='armor'){if(P.armor[it.id]){P.dup['a'+it.id]=dups('a'+it.id)+1;return false}P.armor[it.id]=1;const s=it.id[0];if(!P.gear[s]){P.gear[s]=it.id;refreshStats()}return true}
  const had=P.spells[it.id]||0;P.spells[it.id]=Math.min(99,had+1);if(!had){const free=P.slots[0]?(!P.slots[1]&&P.lvl>=10?1:-1):0;if(free>=0)P.slots[free]=it.id}return !had;
 }
-const DROP={weapon:{slime:.035,shroom:.04,wolf:.045,skull:.05},armor:.018,spell:.007};
+const DROP={weapon:{slime:.035,shroom:.04,wolf:.045,skull:.05,bat:.03,golem:.06,hexer:.05,beetle:.045},armor:.018,spell:.007};
 const CHEST_WAIT=600000,chestReady=c=>Date.now()-(P.chestT[c.i]||0)>CHEST_WAIT;
 const starKey=it=>it.kind=='armor'?'a'+it.id:it.id;
 function merge(it){const k=starKey(it),s=stars(k);if(s>=MAXSTAR||dups(k)<mergeCost(s))return;P.dup[k]-=mergeCost(s);P.stars[k]=s+1;refreshStats();jingle([523,784,1047,1319]);save()}
@@ -894,7 +907,7 @@ function drawEnemy(e){
  if(e.lvl&&e.kind!='king'){const d=e.lvl-P.lvl;txt((e.elite?'Elite ':'')+'Lv '+e.lvl,e.x,e.y-e.r-33,10,d>6?'#ff5d5d':d>2?'#ffb627':d<-6?'#b9b6c6':'#fff','center',3)}
 }
 function drawBody(e){
- const k=KINDS[e.kind],col=e.hit>0?'#fff':e.col||k.col,r=k.r,lx=clamp((P.x-e.x)/100,-1,1),ly=clamp((P.y-e.y)/100,-1,1);
+ const k=KINDS[e.kind],col=e.hit>0||e.ch>.7&&Math.sin(time*30)>0?'#fff':e.col||k.col,r=k.r,lx=clamp((P.x-e.x)/100,-1,1),ly=clamp((P.y-e.y)/100,-1,1);
  shadow(e.x,e.y+r*.7,r);g.save();g.translate(e.x,e.y);if(e.elite)g.scale(1.35,1.35);
  if(e.kind=='slime'||e.kind=='king'){
   const q=Math.sin(e.t*5)*.12;g.scale(1+q,1-q);
@@ -911,6 +924,23 @@ function drawBody(e){
   poly([[-16,-2],[-32,-16+w],[-20,6]],col);ell(-2,0,19,12,col);
   poly([[6,-18],[9,-33],[16,-20]],col);poly([[17,-19],[25,-31],[26,-15]],col);ell(16,-9,13,12,col);ell(27,-5,9,6,'#d5d8ea');ell(34,-6,3,2.5,INK,0);
   ell(17,-12,3,3.5,'#ffe45c',2);ell(18,-12,1.2,2,INK,0);
+ }else if(e.kind=='bat'){
+  g.translate(0,Math.sin(e.t*5)*5-12);const w=Math.sin(e.t*22)*9;
+  for(const s of [-1,1])poly([[s*5,-3],[s*30,-14-w],[s*24,0],[s*17,-1],[s*14,7],[s*7,3]],col,2.5);
+  ell(0,0,10,9,col);poly([[-8,-6],[-6,-17],[-1,-8]],col,2);poly([[8,-6],[6,-17],[1,-8]],col,2);
+  ell(-4+lx*1.5,-1+ly*1.5,2.4,2.4,'#ffe45c',0);ell(4+lx*1.5,-1+ly*1.5,2.4,2.4,'#ffe45c',0);poly([[-3,4],[-1.5,8],[0,4]],'#fff',1.5);poly([[0,4],[1.5,8],[3,4]],'#fff',1.5);
+ }else if(e.kind=='golem'){
+  g.translate(0,Math.sin(e.t*3)*2-4);
+  for(const s of [-1,1]){box(s*13-6,8,12,12,4,col);box(s*29-6,-14+Math.sin(e.t*3+s)*2,12,28,6,col)}
+  box(-21,-20,42,34,9,col);box(-11,-36,22,18,7,col);g.lineWidth=2.5;g.strokeStyle=INK;g.beginPath();g.moveTo(-8,-12);g.lineTo(-2,-4);g.lineTo(-9,4);g.moveTo(10,-8);g.lineTo(5,0);g.stroke();
+  ell(-5,-28,3,2.6,'#ffd23f',1.5);ell(5,-28,3,2.6,'#ffd23f',1.5);ell(11,6,6,3.5,'#5fb45a',0);
+ }else if(e.kind=='hexer'){
+  g.translate(0,Math.sin(e.t*3)*3-6);const o=5+Math.sin(e.t*8);
+  poly([[-15,16],[-9,-8],[9,-8],[15,16],[7,12],[0,17],[-7,12]],col);ell(0,-13,9,9,'#f3d9b8');poly([[-15,-16],[-3,-24],[0,-44],[11,-22],[16,-16]],e.hit>0?'#fff':'#4a2f66');
+  ell(-3.5+lx*1.2,-12+ly,1.8,2.4,INK,0);ell(3.5+lx*1.2,-12+ly,1.8,2.4,INK,0);g.lineWidth=3;g.strokeStyle='#8a5330';g.beginPath();g.moveTo(17,18);g.lineTo(17,-12);g.stroke();ell(17,-16,o,o,'#ff8fe0',2);
+ }else if(e.kind=='beetle'){
+  g.scale(lx<0?-1:1,1);const w=Math.sin(e.t*14)*3;g.lineWidth=3;g.strokeStyle=INK;for(const a of [-9,0,9]){g.beginPath();g.moveTo(a,6);g.lineTo(a+(a?3:-3)+w*(a?1:-1),15);g.stroke()}
+  ell(-2,0,19,13,col);g.beginPath();g.moveTo(-2,-13);g.lineTo(-2,13);g.stroke();ell(15,-2,10,9,col);poly([[20,-8],[34,-18],[27,-3]],'#e8d9a8',2.5);ell(17,-5,2.5,3,'#ffe45c',1.5);
  }else{
   g.translate(0,Math.sin(e.t*4)*5-6);ell(0,-4,17,16,col);box(-10,6,20,11,4,col);for(const s of [-1,1])ell(s*7,-3,5,6,INK,0);ell(-7+lx*2,-3+ly*2,2,2,'#ff5d5d',0);ell(7+lx*2,-3+ly*2,2,2,'#ff5d5d',0);
   g.lineWidth=2;for(const a of [-4,1,6]){g.beginPath();g.moveTo(a-1,10);g.lineTo(a-1,16);g.stroke()}
@@ -954,6 +984,7 @@ function drawHUD(){
  const bar=(y,v,col,label)=>{box(20,y,186,17,8,'#4a2f4f',2.5);if(v>0)box(21,y+1,Math.max(10,184*Math.min(1,v)),15,7,col,0);txt(label,113,y+9,12)};
  bar(18,P.hp/P.max,'#ff5d6c',Math.ceil(P.hp)+' / '+P.max);bar(39,P.xp/needXP(),'#5cc8ff','Level '+P.lvl);
  icon('coin',29,68,17);txt(String(P.coins),42,68,14,'#ffd23f','left');icon('heart',24,26,22);txt(weapon().name+(P.sword?' +'+P.sword:''),208,68,weapon().name.length>15?10:12,RAR[weapon().rar].c,'right');
+ if(DG)dgHUD();else{
  // Minimap
  const mw=108,mh=82,mx=W-mw-12,my=12;
  drawMapArea(clamp(P.x/T-36,0,MW-72),clamp(P.y/T-27,0,MH-55),72,55,mx,my,mw,mh,false);if(state=='play')buttons.push({x:mx,y:my,w:mw,h:mh,fn:openMap});
@@ -963,6 +994,7 @@ function drawHUD(){
  const qs=P.quest==1?job().text+'  '+P.count+'/'+job().need:P.quest==2?'Belohnung bei Oma Eule abholen':'Farmwelt: Hol dir einen Auftrag bei Oma Eule';
  const ql=wrap(qs,Math.min(250,W-40),13);box(10,88,Math.min(270,W-20),14+ql.length*17,10,'rgba(43,29,46,.78)',0);ql.forEach((l,i)=>txt(l,20,103+i*17,13,'#ffe9a8','left',0));
  if(t&&Math.hypot(t.x-P.x,t.y-P.y)>260){const a=Math.atan2(t.y-P.y,t.x-P.x),cx=P.x-cam.x,cy=P.y-cam.y;g.save();g.translate(cx+Math.cos(a)*68,cy+Math.sin(a)*68-10);g.rotate(a);poly([[14,0],[-7,-9],[-2,0],[-7,9]],'#ffd23f');g.restore()}
+ }
  if(king&&king.aggro){const w=Math.min(420,W-40),x=(W-w)/2,y=touchUI?165:H-116;box(x,y,w,20,9,'#4a2f4f');box(x+2,y+2,Math.max(8,(w-4)*Math.max(0,king.hp/king.max)),16,7,'#b564d9',0);txt(king.name+'  Lv '+king.lvl,W/2+14,y-12,17);icon('crown',W/2-70,y-13,26)}
  if(state!='play')return;
  playButton();
@@ -1006,8 +1038,9 @@ function openAccount(){
  if(window.NET?.showLogin)NET.showLogin();else menuNote={t:3,s:'Anmelden geht nur auf deiner Website'};
 }
 function newGame(keep){
+ dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,quest:0,count:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,quest:0,count:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -1073,8 +1106,29 @@ function endTest(){if(NET.reload)NET.reload();else location.reload()}
 function testBadge(y){if(!testMode)return;const t='TESTMODUS · nichts wird gespeichert',w=textW(t,12)+20;box(W/2-w/2,y-11,w,22,11,'#ffb627',2.5);txt(t,W/2,y+1,12,INK,'center',0)}
 function adminLevel(n){P.lvl=Math.min(MAXLVL,P.lvl+n);P.xp=0;refreshStats();P.hp=P.max}
 function adminTeleport(l){
+ dgLeave();
  if(l){const d=(26+200*Math.pow((l-1)/90,1/1.35))*T,a=Math.PI/4+(Math.random()*4|0)*Math.PI/2;P.x=clamp(CX*T+Math.cos(a)*d,3*T,(MW-4)*T);P.y=clamp(CY*T+Math.sin(a)*d,3*T,(MH-4)*T)}else Object.assign(P,spawnPos());
  if(!flying()&&blocked(P.x,P.y,P.r))unstick();streamT=0;P.inv=3;state='play';burst(P.x,P.y,'#8ff6ff',30,250);
+}
+/* ---------- Globale Nachricht (nur Besitzer sendet, alle sehen sie) ---------- */
+const GM=[],GM_LIFE=8,gmIn=document.createElement('input');
+gmIn.maxLength=120;gmIn.placeholder='Nachricht an alle';gmIn.style.cssText='position:fixed;display:none;z-index:5;border:3px solid #2b1d2e;border-radius:10px;padding:0 10px;font:bold 15px "Trebuchet MS",system-ui,sans-serif;background:#fff;color:#2b1d2e;box-sizing:border-box;-webkit-user-select:text;user-select:text;touch-action:auto';document.body.appendChild(gmIn);
+async function sendGM(){
+ const t=gmIn.value.trim();if(!t||!isOwner())return;
+ if(!NET.sendGlobal){say('Nur online möglich');return}
+ try{await NET.sendGlobal(t);gmIn.value='';say('Nachricht gesendet')}catch(e){say('Senden fehlgeschlagen (Regeln?)')}
+}
+gmIn.addEventListener('keydown',e=>{if(e.key==='Enter')sendGM()});
+window.globalMsg=(n,t)=>{GM.push({n:String(n).slice(0,16),t:String(t).slice(0,120),at:time});if(GM.length>6)GM.shift();beep(740,.08,'triangle',.05,120)};
+function drawGM(){
+ while(GM.length&&time-GM[0].at>GM_LIFE)GM.shift();
+ const y0=W<600?152:16;
+ GM.forEach((m,i)=>{
+  const age=time-m.at,a=Math.max(0,Math.min(1,age/.3,(GM_LIFE-age)/1.5)),rest=': '+m.t,tw=textW(m.n,15)+22+textW(rest,15),fs=Math.min(15,15*(W-50)/tw),sc=fs/15,tot=tw*sc,bw=Math.min(W,tot+220),x0=(W-bw)/2,y=y0+i*30;
+  const gr=g.createLinearGradient(x0,0,x0+bw,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(.28,'rgba(0,0,0,.6)');gr.addColorStop(.72,'rgba(0,0,0,.6)');gr.addColorStop(1,'rgba(0,0,0,0)');
+  g.globalAlpha=a;g.fillStyle=gr;g.fillRect(x0,y,bw,26);
+  let x=(W-tot)/2;txt(m.n,x,y+14,fs,'#ffe45c','left',0);x+=textW(m.n,fs)+4;badge(x+9*sc,y+13,18*sc);x+=18*sc;txt(rest,x,y+14,fs,'#fff','left',0);g.globalAlpha=1;
+ });
 }
 function drawAdmin(){
  if(!isOwner()){state='title';return}
@@ -1083,15 +1137,17 @@ function drawAdmin(){
   ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
   ['Heilen + Tränke',()=>{P.hp=P.max;P.pot=10}],['Unverwundbar: '+(P.god?'An':'Aus'),()=>P.god=!P.god],
   ['Elite rufen',()=>spawn('wolf',P.x+110,P.y,zoneLevel(P.x,P.y),true)],['Truhen auffüllen',()=>P.chestT={}],
-  ['Fortschritt auf 0',adminReset,'#ff9a8f']];
+  ['Dungeons frei',()=>P.dun=60],['Fortschritt auf 0',adminReset,'#ff9a8f']];
  g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
- const w=Math.min(380,W-16),step=Math.min(46,(H-136)/8),h=step*8+128,x=(W-w)/2,y=Math.max(4,(H-h)/2),bw=(w-32)/2;
+ const w=Math.min(380,W-16),step=Math.min(46,(H-170)/10),h=step*10+128,x=(W-w)/2,y=Math.max(4,(H-h)/2),bw=(w-32)/2;
  box(x,y,w,h,18,'#fff6e0',4);txt('Admin-Panel',x+16,y+26,20,INK,'left',0);btn(x+w-94,y+10,82,32,'Zurück','#e8584f',()=>state=adminBack);
  const cell=i=>[x+12+(i%2)*(bw+8),y+54+Math.floor(i/2)*step,bw,step-7];
  list.forEach(([label,fn,col],i)=>btn(...cell(i),label,col||'#d9ccff',()=>adminDo(label.startsWith('Unverwundbar')?'Unverwundbarkeit umgeschaltet':label+' erledigt',fn)));
- btn(...cell(13),'Test beenden',testMode?'#ffb627':'#c4bfd0',()=>{if(testMode)endTest()});
- const ty=y+54+7*step+14;txt('Teleport',x+16,ty,13,'#6b4a7a','left',0);
+ btn(...cell(15),'Test beenden',testMode?'#ffb627':'#c4bfd0',()=>{if(testMode)endTest()});
+ const ty=y+54+8*step+14;txt('Teleport',x+16,ty,13,'#6b4a7a','left',0);
  [['Dorf',0],['Lv 20',20],['Lv 50',50],['Lv 80',80]].forEach(([n,l],i)=>{const tw=(w-48)/4;btn(x+12+i*(tw+8),ty+12,tw,step-7,n,'#8fe27a',()=>{if(isOwner()){startTest();adminTeleport(l)}})});
+ const my=ty+step+22;txt('Nachricht an alle Spieler',x+16,my,13,'#6b4a7a','left',0);btn(x+w-100,my+10,88,step-7,'Senden','#5fc46a',sendGM);
+ Object.assign(gmIn.style,{display:'block',left:(x+12)*S+'px',top:(my+10)*S+'px',width:(w-124)*S+'px',height:(step-7)*S+'px'});
  txt(toast.t>0?toast.s:testMode?'Testmodus aktiv: nichts wird gespeichert':'Alles hier ist nur zum Testen, ohne Speichern',W/2,y+h-16,12,testMode||toast.t>0?'#c0303c':'#6b4a7a','center',0);
 }
 
@@ -1215,43 +1271,186 @@ function drawSelect(){
   buttons.push({x,y,w:cw,h:ch,fn:()=>chooseClass(id)});
  });
 }
-/* ---------- Dungeon-Lobby (nur Oberfläche, Multiplayer folgt) ---------- */
-const DUNGEONS=[{name:'Schleimhöhle',lvl:1,kind:'slime',col:'#9fe88f'},{name:'Pilzgruft',lvl:5,kind:'shroom',col:'#ffb0a0'},{name:'Knochenfeste',lvl:10,kind:'skull',col:'#b9b6e0'}];
+/* ---------- Dungeons: 4 Ebenen zu je 15, immer gleich (aus der Nummer berechnet, kein Zufall) ---------- */
+const FLOORS=[
+ {name:'Schleimhöhlen',col:'#9fe88f',floor:['#7d9a66','#76925f'],wall:'#5a7a50',face:'#3d5938',lv:[2,22],mult:1,mobs:['slime','bat','shroom','beetle'],tint:{},block:'rock',deco:['tuft','shroom'],boss:['Schleimkönig','Glibberfürstin','Der große Blubb'],bcol:'#4fcf62'},
+ {name:'Pilzgrüfte',col:'#ffb0a0',floor:['#8a6f7e','#826877'],wall:'#6d4a66',face:'#4a2f48',lv:[24,44],mult:1.15,mobs:['shroom','bat','hexer','beetle'],tint:{bat:'#a05a8a',beetle:'#7a5a8f'},block:'rock',deco:['shroom','tuft'],boss:['Pilzvater','Sporenmutter','Myzelkönig'],bcol:'#e8584f'},
+ {name:'Knochenfeste',col:'#b9b6e0',floor:['#8d8aa6','#85829e'],wall:'#605c80',face:'#3f3c5a',lv:[47,68],mult:1.35,mobs:['wolf','bat','skull','golem'],tint:{bat:'#6f7090'},block:'pillar',deco:['bone','crystal'],boss:['Knochenwächter','Gruftherzog','Skelettkaiser'],bcol:'#8f8ad0'},
+ {name:'Glutschlund',col:'#ffa25c',floor:['#6e5058','#674a52'],wall:'#5a2a2e',face:'#38171d',lv:[71,98],mult:1.6,mobs:['skull','hexer','wolf','golem'],tint:{skull:'#ffb089',wolf:'#8a3a3a',hexer:'#e8584f',golem:'#8a4a4a'},block:'pillar',deco:['bone','crystal'],boss:['Aschewächter','Magmafürst','Herr des Glutschlunds'],bcol:'#d9434e'}];
+const PER=15,DGN=FLOORS.length*PER;
+function dgInfo(i){const f=i/PER|0,n=i%PER,F=FLOORS[f];return{i,f,n,F,boss:n%5==4,lvl:Math.round(F.lv[0]+n*(F.lv[1]-F.lv[0])/(PER-1)),rooms:Math.min(10,4+(n/3|0)+f),mobs:Math.min(9,4+(n/4|0)+f),name:F.name+' '+(n+1)}}
+const dgKinds=I=>I.F.mobs.slice(0,Math.min(I.F.mobs.length,2+(I.n/5|0)));
+const dgOpen=i=>i<=(P.dun||0)&&P.lvl>=dgInfo(i).lvl-5;
+// Fester Zahlengenerator: gleiche Nummer = gleicher Dungeon
+function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// Baut Räume, Gänge, Deko und Gegnerliste. Verändert map/obj, braucht keine gespeicherten Level-Daten
+function dgBuild(i){
+ const I=dgInfo(i),F=I.F,R=seeded(i*7919+1337),pick=a=>a[R()*a.length|0],kinds=dgKinds(I);map.fill(10);obj.fill(0);
+ const path=[[0,1]],used=new Set(['0,1']);
+ while(path.length<=I.rooms){const [x,y]=path.at(-1),nx=pick([[x+1,y],[x+1,y],[x,y-1],[x,y+1]].filter(([a,b])=>b>=0&&b<3&&!used.has(a+','+b)));used.add(''+nx);path.push(nx)}
+ const rooms=path.map(([gx,gy])=>({cx:30+gx*20,cy:26+gy*15,hw:4+(R()*3|0),hh:3+(R()*3|0),doors:[],foes:[]}));
+ for(const r of rooms)for(let x=-r.hw;x<=r.hw;x++)for(let y=-r.hh;y<=r.hh;y++)map[id(r.cx+x,r.cy+y)]=12;
+ for(let k=1;k<rooms.length;k++){const a=rooms[k-1],b=rooms[k],dx=Math.sign(b.cx-a.cx),dy=Math.sign(b.cy-a.cy),len=Math.abs(b.cx-a.cx+b.cy-a.cy);
+  for(let t=0;t<=len;t++)for(let o=-1;o<=1;o++)map[id(a.cx+dx*t+dy*o,a.cy+dy*t+dx*o)]=12;
+  for(const [r,s] of [[a,1],[b,-1]]){const d=(dx?r.hw:r.hh)+1;for(let o=-1;o<=1;o++)r.doors.push(id(r.cx+s*dx*d+dy*o,r.cy+s*dy*d+dx*o))}}
+ const inner=r=>{for(let n=0;n<60;n++){const a=(R()*(2*r.hw-1)|0)-r.hw+1,b=(R()*(2*r.hh-1)|0)-r.hh+1;if(!SOLID[obj[id(r.cx+a,r.cy+b)]]&&Math.abs(a)+Math.abs(b)>1)return{x:(r.cx+a)*T+T/2,y:(r.cy+b)*T+T/2,a,b}}return{x:r.cx*T+T/2,y:r.cy*T+T/2,a:0,b:0}};
+ rooms.forEach((r,k)=>{
+  const X=Math.max(2,r.hw-2),Y=Math.max(2,r.hh-1),shape=k?R()*4|0:0,last=k==rooms.length-1;
+  for(const [a,b] of [[],[[X,Y]],[[r.hw,r.hh],[r.hw-1,r.hh]],[[X,Y],[r.hw,2]]][shape])for(const sx of [-1,1])for(const sy of [-1,1])obj[id(r.cx+sx*a,r.cy+sy*b)]=OID[F.block];
+  for(let n=0;n<6;n++){const a=(R()*(2*r.hw+1)|0)-r.hw,b=(R()*(2*r.hh+1)|0)-r.hh,t=id(r.cx+a,r.cy+b),o=OID[pick(F.deco)];if(!obj[t]&&Math.abs(a)>1&&Math.abs(b)>1)obj[t]=o}
+  if(!k)return;
+  if(I.boss&&k==rooms.length-2){r.rest=true;obj[id(r.cx,r.cy-r.hh+1)]=OID.fire;return}
+  if(!last&&k%3==2)for(let n=0;n<3+I.f;n++){const a=(R()*(2*r.hw-3)|0)-r.hw+1,b=(R()*(2*r.hh-3)|0)-r.hh+1;if(Math.abs(a)>1&&Math.abs(b)>1)for(const [u,v] of [[0,0],[1,0],[0,1],[1,1]]){const t=id(r.cx+a+u,r.cy+b+v);if(!obj[t])map[t]=13}}
+  const mk=(kind,elite)=>({kind,elite,lvl:I.lvl+(k>I.rooms/2?1:0),...inner(r)}),many=(n,f)=>Array.from({length:n},f),W=[];
+  if(I.boss&&last){W.push([...many(2+I.f,()=>mk(pick(kinds))),{kind:'king',lvl:I.lvl+1,x:r.cx*T+T/2,y:r.cy*T+T/2}])}
+  else if(last){W.push(many(I.mobs,()=>mk(pick(kinds))));W.push([...many(1+(I.f>1)+(I.n>=10),()=>mk(kinds.at(-1),true)),...many(2,()=>mk(pick(kinds)))])}
+  else{const nw=1+(I.n>=2&&k%2==0)+(I.n>=8&&k%3==1);for(let w=0;w<nw;w++)W.push(many(Math.max(3,Math.round(I.mobs*(nw>1?.7:1))),()=>mk(pick(kinds))));if(I.n>=4&&k==I.rooms>>1)W.at(-1).push(mk(kinds.at(-1),true))}
+  r.foes=W;
+ });
+ return{...I,rooms,count:I.rooms};
+}
+function dgStart(i){
+ if(!dgOpen(i))return;
+ const farm=DG?DG.farm:{map:map.slice(),obj:obj.slice(),chests,bosses,camps,x:P.x,y:P.y};
+ if(DG)dgCollect();
+ DG={...dgBuild(i),farm,next:1,wave:0,fight:false,done:0,ask:0,result:null};
+ chests=[];bosses=[];spawnAll();zones=[];rings=[];parts=[];texts=[];found=null;joy=null;held=null;
+ const s=DG.rooms[0];Object.assign(P,{x:s.cx*T+T/2,y:s.cy*T+T/2,riding:false,dash:0,shield:0,hp:P.max,inv:1.5});
+ state='play';say(DG.name+' · Lv '+DG.lvl);jingle([262,330,392,523]);
+}
+// Liegengebliebene Beute geht nie verloren
+function dgCollect(){for(const d of drops){if(d.type=='coin')P.coins+=d.v||2;else if(d.type=='item')giveItem(d.item)}drops=[]}
+function dgRestore(){
+ if(!DG)return;const f=DG.farm;map.set(f.map);obj.set(f.obj);({chests,bosses,camps}=f);P.x=f.x;P.y=f.y;DG=null;
+ spawnAll();zones=[];rings=[];parts=[];texts=[];
+}
+function dgLeave(){if(!DG)return;dgCollect();dgRestore();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
+function dgAskLeave(){if(DG.ask>time)dgLeave();else{DG.ask=time+3;say('Nochmal tippen zum Verlassen')}}
+const dgGates=(r,v)=>{for(const t of r.doors)map[t]=v};
+function dgSpawn(list){
+ const k=DG.F.mult;
+ for(const m of list){const e=spawn(m.kind,m.x,m.y,m.lvl,m.elite);e.dg=true;e.aggro=true;e.cd=1.6;e.col=DG.F.tint[m.kind];
+  e.max=e.hp=Math.round(e.max*k*(m.kind=='king'?.55:1));e.dmg=Math.round(e.dmg*k);
+  if(m.kind=='king'){e.boss={};e.name=DG.F.boss[DG.n/5|0];e.col=DG.F.bcol;king=e;say(e.name+' erwacht!')}
+  burst(e.x,e.y,'#d9ccff',10,150)}
+}
+const spikeOn=(x,y)=>(time+x*.13+y*.17)%3<1;
+function dgTick(dt){
+ const r=DG.rooms[DG.next];
+ if(DG.done){if((DG.done-=dt)<=0)dgWin();return}
+ {const tx=P.x/T|0,ty=P.y/T|0;if(map[id(tx,ty)]==13&&spikeOn(tx,ty)&&P.inv<=0&&P.dash<=0)hurtPlayer(Math.round(KINDS.slime.dmg*dmgMult(DG.lvl)*DG.F.mult*2.2),P.x,P.y-20)}
+ if(!DG.fight){
+  if(Math.abs(P.x-(r.cx+.5)*T)>(r.hw+.5)*T-18||Math.abs(P.y-(r.cy+.5)*T)>(r.hh+.5)*T-18)return;
+  DG.fight=true;DG.wave=0;dgGates(r,11);P.inv=Math.max(P.inv,1);beep(110,.35,'sawtooth',.08,-40);dgSpawn(r.foes[0]||[]);
+  if(r.foes.length>1)say('Welle 1/'+r.foes.length);
+ }else if(!enemies.some(e=>!e.dead)){
+  if(r.foes[DG.wave+1]){dgSpawn(r.foes[++DG.wave]);say('Welle '+(DG.wave+1)+'/'+r.foes.length);return}
+  DG.fight=false;dgGates(r,12);shots=[];king=null;P.hp=r.rest?P.max:Math.min(P.max,P.hp+Math.round(P.max*.15));
+  if(++DG.next>DG.count){DG.done=1.4;say('Dungeon geschafft!')}else{say(r.rest?'Rastplatz: voll geheilt!':'Raum frei! Weiter');jingle([523,784])}
+ }
+}
+function dgWin(){
+ dgCollect();const {i,f,lvl,boss}=DG,first=i>=(P.dun||0),k=first?1:.3;
+ const coins=Math.round((40+lvl*14)*(1+f*.25)*(boss?2.5:1)*k),xp=Math.round(60*Math.pow(lvl,1.9)*(first?.3:.05)),items=[];
+ if(first){P.dun=i+1;const kinds=[i%2?'armor':'weapon'];if(boss)kinds.push('spell');
+  for(const kind of kinds){const it=rollItem(kind,lvl,boss?3:1,Math.min(6,boss?f+2:f));items.push({it,nw:giveItem(it)})}}
+ P.coins+=coins;gainXP(xp);DG.result={win:true,first,coins,xp,items};state='dgend';joy=null;held=null;jingle([523,659,784,1047,1319]);save();
+}
+function dgLose(){dgCollect();DG.result={win:false};state='dgend';joy=null;held=null;beep(150,.5,'sawtooth',.08,-90);save()}
+function drawDgTile(t,x,y,px,py){
+ const F=DG?DG.F:FLOORS[0];
+ if(t==10){
+  const open=(a,b)=>inW(a,b)&&map[id(a,b)]!=10;let edge=false;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)edge=edge||open(x+a,y+b);
+  g.fillStyle=edge?F.wall:'#171024';g.fillRect(px,py,T+1,T+1);if(!edge)return;
+  if(open(x,y+1)){if(x%6==2){g.fillStyle=F.face;g.fillRect(px,py+18,T+1,T-17);g.globalAlpha=.22+Math.sin(time*8+x)*.05;ell(px+24,py+32,24,24,'#ffb627',0);g.globalAlpha=1;icon('fire',px+24,py+30,26);return}g.fillStyle=F.face;g.fillRect(px,py+18,T+1,T-17);g.fillStyle=INK;g.fillRect(px,py+16,T+1,3);g.fillRect(px,py+32,T+1,2);g.fillRect(px+(x%2?12:34),py+19,2,13);g.fillRect(px+(x%2?34:12),py+34,2,14)}
+  else{g.strokeStyle='rgba(43,29,46,.35)';g.lineWidth=2;g.strokeRect(px+3,py+3,T-6,T-6)}
+  return;
+ }
+ g.fillStyle=F.floor[(x+y)%2];g.fillRect(px,py,T+1,T+1);
+ if((x*7+y*13)%9==0){g.fillStyle='rgba(43,29,46,.16)';g.fillRect(px+10,py+26,16,3);g.fillRect(px+22,py+18,3,10)}
+ if(t==13){const ph=(time+x*.13+y*.17)%3;g.fillStyle='rgba(43,29,46,.28)';g.fillRect(px+4,py+4,T-8,T-8);
+  for(const [a,b] of [[14,14],[34,14],[14,34],[34,34]]){const h=ph<1?15:ph>2.5?6:0;if(h)poly([[px+a-5,py+b+5],[px+a,py+b+5-h],[px+a+5,py+b+5]],ph>2.5?'#ff9a8f':'#e9e6f4',2);else ell(px+a,py+b,3,2,'rgba(43,29,46,.6)',0)}}
+ if(t==11){box(px+2,py+4,T-4,8,3,'#5d5870',2);for(let a=7;a<T-6;a+=13)box(px+a,py+6,8,T-10,3,'#9a96ad',2)}
+}
+function dgHUD(){
+ const mw=Math.min(150,W-232),x=W-mw-10,n=DG.count;box(x,12,mw,50,12,'rgba(43,29,46,.82)',0);
+ txt('Räume',x+mw/2,25,12,'#ffe9a8');
+ for(let k=1;k<=n;k++){const cx=x+mw/2+(k-(n+1)/2)*Math.min(20,(mw-14)/n);ell(cx,45,6,6,k<DG.next?'#8fe27a':k==DG.next?'#ffd23f':'#5d4a70',2);if(k==n&&DG.boss)icon('crown',cx,32+13,13)}
+ const r=DG.rooms[Math.min(DG.next,DG.count)],left=enemies.filter(e=>!e.dead).length,lines=[DG.name+'  ·  Lv '+DG.lvl,DG.done?'Geschafft!':DG.fight?'Gegner übrig: '+left+(r.foes.length>1?'  ·  Welle '+(DG.wave+1)+'/'+r.foes.length:''):'Geh in den nächsten Raum'];
+ box(10,88,Math.min(270,W-20),48,10,'rgba(43,29,46,.78)',0);lines.forEach((l,k)=>txt(l,20,103+k*18,13,k?'#fff':'#ffe9a8','left',0));
+ if(!DG.fight&&DG.next<=DG.count){const tx=(r.cx+.5)*T,ty=(r.cy+.5)*T,a=Math.atan2(ty-P.y,tx-P.x);g.save();g.translate(P.x-cam.x+Math.cos(a)*68,P.y-cam.y+Math.sin(a)*68-10);g.rotate(a);poly([[14,0],[-7,-9],[-2,0],[-7,9]],'#ffd23f');g.restore()}
+}
+function drawDgEnd(){
+ const r=DG.result,next=r.win&&DG.i+1<DGN;
+ g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
+ const w=Math.min(360,W-20),h=Math.min(390,H-12),x=(W-w)/2,y=(H-h)/2,k=h/390;
+ box(x,y,w,h,20,'#fff6e0',4);txt(r.win?'Geschafft!':'Besiegt',W/2,y+34*k,28,r.win?'#ffd23f':'#ff6a6a');txt(DG.name,W/2,y+64*k,14,INK,'center',0);
+ if(r.win){
+  icon('coin',W/2-70,y+94*k,22);txt('+'+r.coins,W/2-55,y+95*k,16,INK,'left',0);txt('+'+r.xp+' XP',W/2+20,y+95*k,16,'#2b6fb0','left',0);
+  txt(r.first?'Erster Sieg: Extra-Beute':'Wiederholung: kleinere Belohnung',W/2,y+122*k,12,'#6b4a7a','center',0);
+  r.items.forEach(({it,nw},n)=>{const d=itemData(it),by=y+(136+n*48)*k;box(x+16,by,w-32,43*k,12,'#3b2440');box(x+22,by+4*k,35*k,35*k,8,RAR[d.rar].c,2);drawItem(it,x+22+17.5*k,by+21.5*k,32*k);txt(d.name,x+66,by+15*k,13,'#fff','left',0);txt(RAR[d.rar].n+(nw?' · Neu':''),x+66,by+31*k,11,RAR[d.rar].c,'left',0)});
+ }else wrap('Deine gesammelte Beute behältst du. Level auf oder verbessere deine Ausrüstung und versuch es nochmal.',w-44,14).forEach((l,n)=>txt(l,W/2,y+120*k+n*20,14,INK,'center',0));
+ const bh=Math.max(34,42*k);let by=y+h-bh-10;
+ btn(x+16,by,w-32,bh,'Zurück zur Farmwelt','#bfe6ff',dgLeave);by-=bh+8;
+ btn(x+16,by,w-32,bh,'Nochmal','#ffd98a',()=>dgStart(DG.i));by-=bh+8;
+ if(next){const ok=dgOpen(DG.i+1);btn(x+16,by,w-32,bh,ok?'Nächster Dungeon':'Nächster ab Level '+(dgInfo(DG.i+1).lvl-5),ok?'#8fe27a':'#c4bfd0',()=>dgStart(DG.i+1))}
+}
+
+/* ---------- Dungeon-Lobby (Koop folgt) ---------- */
 let dgSel=0,dgView=null,dgNote={t:0,s:''};
-function openDungeon(){state='dungeon';dgView=null;srvPage=0;dgNote.t=0;joy=null;held=null;beep(520,.1,'triangle',.07,200)}
+function openDungeon(){state='dungeon';dgView=null;srvPage=0;dgNote.t=0;joy=null;held=null;dgSel=Math.min(DGN-1,P.dun||0);beep(520,.1,'triangle',.07,200)}
 const soon=s=>{dgNote={t:2.8,s};beep(300,.12,'triangle',.07,-80)};
-function mob(kind,x,y,s){g.save();g.translate(x,y);g.scale(s,s);const px=P.x,py=P.y;P.x=0;P.y=60;drawEnemy({kind,x:0,y:0,r:KINDS[kind].r,t:time,hit:0,hp:1,max:1});P.x=px;P.y=py;g.restore()}
+function lockIcon(x,y,s){g.lineWidth=3*s;g.strokeStyle=INK;g.beginPath();g.arc(x,y-3*s,5*s,Math.PI,0);g.stroke();box(x-8*s,y-3*s,16*s,12*s,3,'#ffc83d',2)}
+function checkMark(x,y){g.lineCap='round';for(const [w,c] of [[7,INK],[3.5,'#8fe27a']]){g.lineWidth=w;g.strokeStyle=c;g.beginPath();g.moveTo(x-6,y);g.lineTo(x-2,y+4);g.lineTo(x+6,y-5);g.stroke()}}
+const dgFloor=()=>dgSel/PER|0;
+function chev(x,y,s,fn){buttons.push({x:x-26,y:y-34,w:52,h:68,fn});ell(x,y,20,20,'#fff6e0',3);poly(s>0?[[x-4,y-9],[x+7,y],[x-4,y+9]]:[[x+4,y-9],[x-7,y],[x+4,y+9]],'#4a2f4f',2)}
+function drawParty(x,y,w,h,k){
+ const team=party(),guest=NETS()&&NET.lobbyOwner,sw=(w-60)/4,sh=118*k,sy=y+66;
+ for(let i=0;i<4;i++){const bx=x+12+i*(sw+12),m=team[i],cls=m&&(CLASSES[m.c]?m.c:'warrior');box(bx,sy,sw,sh,12,m?CLASSES[cls].col:'#e6def2',2.5);
+  if(m){const old=P.weapon;P.weapon=cls===P.cls?P.weapon:cls[0]+'0';g.save();g.translate(bx+sw/2,sy+sh*.6);g.scale(k,k);drawHero('down',false,0,0,1.57,cls);g.restore();P.weapon=old;txt(m.n.slice(0,8),bx+sw/2,sy+sh-22,11);if(isVip(m.u))badge(Math.min(bx+sw-8,bx+sw/2+textW(m.n.slice(0,8),11)/2+9),sy+sh-22,15);txt('Lv '+m.l,bx+sw/2,sy+sh-9,10,'#ffe9a8')}
+  else{icon('plus',bx+sw/2,sy+sh/2-6,34*k);txt('Frei',bx+sw/2,sy+sh-11,12,'#6b4a7a','center',0);buttons.push({x:bx,y:sy,w:sw,h:sh,fn:()=>dgView='server'})}}
+ const iy=sy+sh+16,bw=(w-36)/2,bh=48,inv=(bx,ic,label,col,view)=>{buttons.push({x:bx,y:iy,w:bw,h:bh,fn:()=>{dgView=view;dgNote.t=0}});box(bx,iy,bw,bh,12,col);icon(ic,bx+24,iy+bh/2,30);txt(label,bx+bw/2+16,iy+bh/2+1,Math.min(14,w/29))};
+ inv(x+12,'friends','Freunde','#5cb8ff','friends');inv(x+24+bw,'globe','Server-Spieler','#b58cff','server');
+ wrap('Koop folgt: Im Dungeon spielst du vorerst allein.',w-40,13).forEach((l,i)=>txt(l,W/2,iy+bh+28+i*17,13,'#6b4a7a','center',0));
+ if(guest)btn(x+12,y+h-62,w-24,50,'Gruppe verlassen','#e8584f',()=>NET.leaveLobby());
+}
 function drawDungeon(){
  g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
- const w=Math.min(460,W-16),h=Math.min(480,H-16),x=(W-w)/2,y=(H-h)/2,k=h/480;
+ const w=Math.min(400,W-16),h=Math.min(560,H-12),x=(W-w)/2,y=(H-h)/2,k=Math.min(1,h/560);
  box(x,y,w,h,20,'#fff6e0',4);
- txt(dgView=='friends'?'Freunde einladen':dgView=='server'?'Spieler auf dem Server':'Dungeon',x+18,y+30,Math.min(22,w/17),INK,'left',0);
- btn(x+w-96,y+12,82,36,dgView?'Zurück':'Schließen','#e8584f',()=>{if(dgView)dgView=null;else state='play';dgNote.t=0});
+ txt({party:'Deine Gruppe',friends:'Freunde einladen',server:'Spieler auf dem Server'}[dgView]||'Dungeons',x+18,y+30,Math.min(22,w/15),INK,'left',0);
+ btn(x+w-96,y+12,82,36,dgView?'Zurück':'Schließen','#e8584f',()=>{dgNote.t=0;if(dgView=='friends'||dgView=='server')dgView='party';else if(dgView)dgView=null;else state='play'});
  if(dgView==='server'&&NETS()&&NET.online){drawServerList(x,y,w,h);return}
- if(dgView){
+ if(dgView=='friends'||dgView=='server'){
   const cx=W/2,cy=y+h*.42;ell(cx,cy,52,52,'#d9d2f0',3.5);icon(dgView=='friends'?'friends':'globe',cx,cy,70);
   txt(dgView=='friends'?'Noch keine Freundesliste':'Noch kein Server verbunden',cx,cy+82,18,INK,'center',0);
   wrap(dgView=='friends'?'Sobald der Multiplayer da ist, siehst du hier deine Freunde und kannst sie in deine Gruppe holen.':'Sobald es Server gibt, siehst du hier alle Spieler aus deiner Farmwelt und kannst sie einladen.',w-50,14).forEach((l,i)=>txt(l,cx,cy+108+i*19,14,'#6b4a7a','center',0));
   txt('Multiplayer kommt bald',cx,y+h-28,15,'#ffb627');return;
  }
- const cw=(w-48)/3,ch=120*k;
- DUNGEONS.forEach((d,i)=>{const bx=x+12+i*(cw+12),by=y+58*k+4;box(bx,by,cw,ch,14,d.col,i==dgSel?6:2.5);
-  mob(d.kind,bx+cw/2,by+ch*.4,1.2*k);txt(d.name,bx+cw/2,by+ch-30*k,Math.min(14,cw/8.5));txt('ab Level '+d.lvl,bx+cw/2,by+ch-12*k,11,'#ffe9a8');
-  buttons.push({x:bx,y:by,w:cw,h:ch,fn:()=>{dgSel=i;beep(600,.06,'triangle',.06)}})});
- const team=party(),guest=NETS()&&NET.lobbyOwner;
- const gy=y+58*k+ch+26*k;txt('Deine Gruppe  '+team.length+'/4',x+18,gy,15,INK,'left',0);
- const sw=(w-60)/4,sh=112*k,sy=gy+14*k;
- for(let i=0;i<4;i++){const bx=x+12+i*(sw+12),m=team[i],cls=m&&(CLASSES[m.c]?m.c:'warrior');box(bx,sy,sw,sh,12,m?CLASSES[cls].col:'#e6def2',2.5);
-  if(m){const old=P.weapon;P.weapon=cls===P.cls?P.weapon:cls[0]+'0';g.save();g.translate(bx+sw/2,sy+sh*.62);g.scale(k*1.05,k*1.05);drawHero('down',false,0,0,1.57,cls);g.restore();P.weapon=old;txt(m.n.slice(0,9),bx+sw/2,sy+sh-22,11);if(isVip(m.u))badge(Math.min(bx+sw-8,bx+sw/2+textW(m.n.slice(0,9),11)/2+9),sy+sh-22,15);txt('Lv '+m.l,bx+sw/2,sy+sh-9,10,'#ffe9a8')}
-  else{icon('plus',bx+sw/2,sy+sh/2-6,34*k);txt('Frei',bx+sw/2,sy+sh-11,12,'#6b4a7a','center',0);buttons.push({x:bx,y:sy,w:sw,h:sh,fn:()=>dgView='server'})}}
- const iy=sy+sh+14*k,bw=(w-36)/2,bh=Math.max(36,46*k),fs=Math.min(14,w/29);
- const inv=(bx,ic,label,col,view)=>{buttons.push({x:bx,y:iy,w:bw,h:bh,fn:()=>{dgView=view;dgNote.t=0}});box(bx,iy,bw,bh,12,col);icon(ic,bx+22,iy+bh/2,28);txt(label,bx+bw/2+16,iy+bh/2+1,fs)};
- inv(x+12,'friends','Freunde einladen','#5cb8ff','friends');inv(x+24+bw,'globe','Server-Spieler','#b58cff','server');
- const by=y+h-Math.max(44,58*k)-12,bh2=Math.max(44,58*k);
- if(guest)btn(x+12,by,w-24,bh2,'Gruppe verlassen','#e8584f',()=>NET.leaveLobby());
- else btn(x+12,by,w-24,bh2,'Dungeon starten','#5fc46a',()=>soon(P.lvl<DUNGEONS[dgSel].lvl?'Du brauchst Level '+DUNGEONS[dgSel].lvl:'Dungeons kommen bald!'));
- if(dgNote.t>0){const nw=Math.min(w-30,300);box(W/2-nw/2,by-46,nw,36,12,'#3b2440');txt(dgNote.s,W/2,by-27,15,'#ffe45c')}
+ if(dgView=='party'){drawParty(x,y,w,h,k);return}
+ const done=P.dun||0,I=dgInfo(dgSel),F=I.F,open=dgOpen(dgSel),fl=dgFloor(),tw=(w-24-18)/4;
+ FLOORS.forEach((Fl,f)=>{const bx=x+12+f*(tw+6),by=y+58,lk=done<f*PER;box(bx,by,tw,36,12,lk?'#d6d0e0':Fl.col,f==fl?5:2);txt('Ebene '+(f+1),bx+tw/2,by+19,Math.min(14,tw/5.2),lk?'#8a8398':INK,'center',0);
+  buttons.push({x:bx,y:by,w:tw,h:36,fn:()=>{dgSel=lk?f*PER:clamp(done,f*PER,f*PER+PER-1);beep(600,.06,'triangle',.06)}})});
+ const cy0=y+108,ch=292*k,cw=w-24,cx=W/2;
+ box(x+12,cy0,cw,ch,18,F.col,4);g.globalAlpha=.4;ell(cx,cy0+ch*.46,Math.min(110,cw*.3),70*k,'#fff',0);g.globalAlpha=1;
+ txt(F.name,x+30,cy0+24,Math.min(16,cw/16),INK,'left',0);
+ const cs=(ix,iy)=>{ell(ix,iy,17,17,'#fff6e0',2.5)};
+ if(dgSel<done){cs(x+w-42,cy0+26);checkMark(x+w-42,cy0+26)}else if(!open){cs(x+w-42,cy0+26);lockIcon(x+w-42,cy0+27,.9)}else if(I.boss){cs(x+w-42,cy0+26);icon('crown',x+w-42,cy0+26,24)}
+ mob(I.boss?'king':dgKinds(I).at(-1),cx,cy0+ch*.5,(I.boss?1.25:2.3)*k,I.boss?F.bcol:F.tint[dgKinds(I).at(-1)]);
+ txt('Dungeon '+(I.n+1),cx,cy0+ch*.7,Math.min(30,cw/12),'#fff',  'center',5);
+ const diff=I.lvl-P.lvl,hard=diff>5?['Zu schwer','#ff6a6a']:diff>2?['Schwer','#ffb627']:diff>-6?['Passend','#8fe27a']:['Leicht','#c4bfd0'],pw=Math.min(210,cw-110);
+ box(cx-pw/2,cy0+ch*.83-14,pw,28,14,'#3b2440',0);txt('Level '+I.lvl+'  ·  '+hard[0],cx,cy0+ch*.83+1,14,hard[1],'center',0);
+ for(let n=0;n<PER;n++){const dx=cx+(n-(PER-1)/2)*Math.min(15,(cw-90)/PER),i=fl*PER+n;ell(dx,cy0+ch-17,i==dgSel?5.5:3.5,i==dgSel?5.5:3.5,i==dgSel?'#fff':i<done?'#4a9a56':'rgba(43,29,46,.4)',i==dgSel?2.5:0)}
+ if(dgSel>0)chev(x+36,cy0+ch*.5,-1,()=>{dgSel--;beep(600,.06,'triangle',.06)});
+ if(dgSel<DGN-1)chev(x+w-36,cy0+ch*.5,1,()=>{dgSel++;beep(600,.06,'triangle',.06)});
+ const cyy=cy0+ch+12,chw=(cw-12)/3;
+ [I.rooms+' Räume',I.boss?I.F.boss[I.n/5|0]:'Elite-Finale',dgSel<done?'Wiederholung':'Erste Beute'].forEach((s,n)=>{const bx=x+12+n*(chw+6);box(bx,cyy,chw,34,12,'#e6def2',2);txt(s,bx+chw/2,cyy+18,Math.min(12,chw/8.5),INK,'center',0)});
+ const bh=Math.max(44,52*k),by=y+h-bh-12,team=party();
+ buttons.push({x:x+12,y:by,w:bh,h:bh,fn:()=>{dgView='party';dgNote.t=0}});box(x+12,by,bh,bh,14,'#5cb8ff');icon('friends',x+12+bh/2,by+bh/2-2,30);txt(String(team.length),x+12+bh-9,by+bh-9,12,'#fff');
+ btn(x+24+bh,by,w-36-bh,bh,open?'Dungeon starten':'Gesperrt',open?'#5fc46a':'#c4bfd0',()=>open?dgStart(dgSel):soon(dgSel>done?'Schaffe zuerst Dungeon '+(done%PER+1)+' auf Ebene '+((done/PER|0)+1):'Du brauchst Level '+(I.lvl-5)));
+ if(dgNote.t>0){const nw=Math.min(w-30,320);box(W/2-nw/2,by-46,nw,36,12,'#3b2440');txt(dgNote.s,W/2,by-27,14,'#ffe45c')}
 }
+function mob(kind,x,y,s,col){g.save();g.translate(x,y);g.scale(s,s);const px=P.x,py=P.y;P.x=0;P.y=60;drawEnemy({kind,x:0,y:0,r:KINDS[kind].r,t:time,hit:0,hp:1,max:1,col});P.x=px;P.y=py;g.restore()}
 function spellButton(i,x,y){
  const s=spellById(P.slots[i]),r=25;buttons.push({a:'sp'+(i+1),x,y,r});ell(x,y,r,r,s?'#d9ccff':'rgba(60,45,90,.6)',3);
  if(s){spellIcon(s,x,y,40);const c=(P.sc?.[i]||0)/s.cd;if(c>0){g.beginPath();g.moveTo(x,y);g.arc(x,y,r-2,-TAU/4,-TAU/4+TAU*c);g.fillStyle='rgba(30,20,40,.65)';g.fill()}}
@@ -1259,19 +1458,21 @@ function spellButton(i,x,y){
 }
 function playButton(){
  const w=touchUI?Math.min(200,W*.36):230,h=52,x=touchUI?Math.min(W/2-w/2,W-192-w):W/2-w/2,y=H-h-(touchUI?14:34);
+ if(DG){buttons.push({x,y,w,h,fn:dgAskLeave});box(x,y+4,w,h,16,'#a8332e');box(x,y,w,h-3,16,'#e8584f');txt(DG.ask>time?'Wirklich?':'Verlassen',x+w/2,y+h/2-1,Math.min(19,w/9));return}
  buttons.push({x,y,w,h,fn:openDungeon});box(x,y+4,w,h,16,'#8a3fb0');box(x,y,w,h-3,16,'#c77dff');box(x+8,y+5,w-16,12,6,'rgba(255,255,255,.3)',0);
  icon('portal',x+26,y+h/2-2,34);txt('Play Dungeon',x+w/2+17,y+h/2-1,Math.min(19,w/10.5));
 }
 /* ---------- Online-Anbindung ---------- */
 const NETS=()=>window.NET&&NET.user?NET:null;
 function applyData(o){
+ dgRestore();
  Object.assign(P,JSON.parse(JSON.stringify(DEFAULTS)));
  if(o)for(const f of FIELDS)if(f in o)P[f]=JSON.parse(JSON.stringify(o[f]));
  if(P.cls){P.max=maxHP(P.cls);P.hp=clamp(P.hp||P.max,1,P.max)}
  Object.assign(P,spawnPos());refreshStats();hasSave=!!P.cls;found=null;spawnAll();state='title';
 }
 window.P_=()=>P;window.say=say;window.packMount=()=>P.riding?MOUNTS.findIndex(m=>m.id===P.mount)+1:0;window.packGear=()=>['h','b','f'].reduce((n,s)=>{const a=armorById(P.gear[s]);return n*12+(a?a.set+1:0)},0);
-const unpackGear=n=>({h:n>=144?'h'+((n/144|0)-1):null,b:(n/12|0)%12?'b'+((n/12|0)%12-1):null,f:n%12?'f'+(n%12-1):null});window.setWorld=setWorld;window.dungeonIndex=()=>dgSel;
+const unpackGear=n=>({h:n>=144?'h'+((n/144|0)-1):null,b:(n/12|0)%12?'b'+((n/12|0)%12-1):null,f:n%12?'f'+(n%12-1):null});window.setWorld=setWorld;window.dungeonIndex=()=>Math.min(2,dgSel/PER|0);window.packPos=()=>DG?DG.farm:P; // Datenbank-Regeln erlauben 0..2; im Dungeon bleibt man für andere am Eingang
 // Verifiziert-Abzeichen (wer es bekommt, steht in online.js unter VERIFIED)
 const badgeImg=new Image();badgeImg.src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAABIFBMVEUAAAAAYvoAg/oAACoAXPr6+voALMcAevoAOPgAM9IAJ7YAADkBR/AACE4AGYwAASgAACUAASkAASYAACcAE3IAACUAAFWw1voAAB4ADGTT5vouivsylvoAKvmUyPprtPtnqfquxvhKl/lQpPoAABwAHqQBIJY5XPpSeep3mPSQtfjF2fjm7PoWSNQwZu8md/pFbvVXd9pti/GmuPQAAB8BAR8BAR8EEV43XdaEnfmNpu0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACYFEZAAAAYHRSTlMA/f37/f38/P38/Af9+vytL9BukfxSA/37+/39/f39/f39/f0j/P39/f39/f39/f39/f39WIjF+f3+/QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACwqLp2AAAEKUlEQVR42q2XiVbbMBBFI0uyLO9r4iwQAm2Blu57///DOpKs1U5TejrAAU78rmeeZmR5tbKxhp8sW/2H+EfKi6ppqq6tp3SeDXmBdTTdUGfPTSVbdRinafldQ6p2yJ6XCsZ9cp9fJfHLvpinsr6orzF+leSf768SCJ6W28Kk8jf1ZKsWKkjiD/RBEkTEqUml6i7XU+GCcx6/pj+TqysDgVTcevTdzlggAA+UPp0e37mQJC57p57zFpQJAD5RGU+nT/eJG7YeBVkvWSAyeKR0sz/cHa83m9Pjh9yD2HqqeqkLuAD8ovRICIJg0eF2j3KfkSSwPgLRhlY00kMef6Z0L/UIEQWC3yGlFEn4+kx5yPmJbtAEcANgLiQuRowHd44HaCMJeENvFvQIRVHEGLIUmUQwCBKwMxV4waIpDCRIAtooFvq3yxUYvQsRSXSZaSPl4VuogFzQywBGnsKidqaNeg4pxD9EBWTBgBlAOJsDwbRRKQEflypY0sNVcKdyxNbDOI4BcJxXsFAAExcRBBk0po1ADd8P+0t6JvUiAYK49kC2kczgHSN/1h8OgFC9hUiqFlK2UakAcwd9/TWluwPSAFjI2o5iLBohDwF++tdi1Df6Em3BGtpIecg5CTxkcz2l+ia80BYID2UF/I/6o9Lv9IClupdr42HiZ+Dr75Se3upxNxZYD3MfsKg305pvcZO5baQA5/SHSf/aXAEWVGpvBAsCD0lYgNGfjF5Y0Kp9DUYxVik4FRBPHz0p/Ru7zNoC5aEAcA1Q1zBmd5FopxeAqA1OWWBH8ZXKwLYRQez2eJgQRk/fmwqJsWBqIw3QS8Q2oudAC19M6/d6m/YtaFwL9C1U0+32Qr8JGkBu+HMLHABB0aShd8jo7XYtLtMWrGQbOQAJYQZAj6dZA0inbBd01gINYGZubFz7U+JYADt6mjoAsQJzwoa4t3e7QLWRBDh6O3uzBlIQYUG26CEUMK3+YWf0O60362gtaKWHqWlkYjqQRdp/3UBmEXwL4HioAMgWoAjaiH2gd7tAjqIC5PIjZwQAceM1EJoNgjpcxRbg65UR8+c9IdaCYBFQFDyIGdsvnTasBcIDZSJXBYR6hoKdXvaxtUA8lXCqAWwJQML7yycCNmeLAY9yGjmaOTBlMEtAPBS1BVBIhUcxTbnSswDgt9BsL5h8FLtyLgoIH+UMmQk3cqigtxaYImAVFwFT2sQeHAlKCj0IbhEyARX+SQYRE9O/sWOBWYl4KQFEPD2Z/g4sAFYrT2k5hLmPTIX49k+R9yMOT9sN5FAUxXa77fsS4qVoDXHwS5JchZMHL8Ymm78uLEQhmb1iSqjoF56GFsi3xq5pGvxXId4ZhtW5l6e6rodhaNu267qqqhao4zjib4vvbedf6WqB/SKpEvr18su3jPXqv4aCzrL9DdwuUKKVhKjXAAAAAElFTkSuQmCC';
 const isVip=uid=>!!(uid&&window.NET?.isVerified?.(uid));
@@ -1300,7 +1501,7 @@ function netHUD(){
 function invitePopup(){
  const n=NETS();if(n&&n.pending&&Date.now()-n.pending.seenAt>60000)n.decline();if(!n||!n.pending||state!=='play'&&state!=='dungeon')return;
  const w=Math.min(300,W-24),x=W/2-w/2,y=H*.3;buttons=buttons.filter(b=>false);
- box(x,y,w,112,16,'#fff6e0',4);txt(n.pending.n+' lädt dich ein',W/2,y+24,16,INK,'center',0);if(isVip(n.pending.from))badge(W/2-textW(n.pending.n+' lädt dich ein',16)/2-13,y+24,20);txt(DUNGEONS[n.pending.d].name,W/2,y+46,13,'#6b4a7a','center',0);
+ box(x,y,w,112,16,'#fff6e0',4);txt(n.pending.n+' lädt dich ein',W/2,y+24,16,INK,'center',0);if(isVip(n.pending.from))badge(W/2-textW(n.pending.n+' lädt dich ein',16)/2-13,y+24,20);txt('Einladung in die Dungeon-Gruppe',W/2,y+46,13,'#6b4a7a','center',0);
  btn(x+10,y+62,w/2-15,40,'Annehmen','#5fc46a',()=>n.accept());btn(x+w/2+5,y+62,w/2-15,40,'Ablehnen','#e8584f',()=>n.decline());
 }
 function party(){
@@ -1365,13 +1566,13 @@ function render(){
  g.save();const sh=CFG.shake?shake*10:0;g.translate(-cam.x+rnd(-sh,sh),-cam.y+rnd(-sh,sh));
  drawGround();drawZones();
  const vis=o=>o.x>cam.x-80&&o.x<cam.x+W+80&&o.y>cam.y-90&&o.y<cam.y+H+110,list=[];
- for(let ty=Math.max(0,Math.floor(cam.y/T)-1);ty<Math.min(MH,(cam.y+H)/T+3);ty++)for(let tx=Math.max(0,Math.floor(cam.x/T)-1);tx<Math.min(MW,(cam.x+W)/T+2);tx++){const o=obj[id(tx,ty)];if(!o||o==OID.house)continue;const h=hash(tx,ty,70),d={type:OBJ[o],x:tx*T+T/2,y:ty*T+T/2,s:.85+h*.3,p:h*TAU};list.push([d.y,()=>drawDeco(d)])}
+ for(let ty=Math.max(0,Math.floor(cam.y/T)-1);ty<Math.min(MH,(cam.y+H)/T+3);ty++)for(let tx=Math.max(0,Math.floor(cam.x/T)-1);tx<Math.min(MW,(cam.x+W)/T+2);tx++){const o=obj[id(tx,ty)];if(!o||o==OID.house)continue;const h=hash(tx,ty,70),d={type:OBJ[o],x:tx*T+T/2,y:ty*T+T/2,s:DG?1:.85+h*.3,p:h*TAU};list.push([d.y,()=>drawDeco(d)])}
  for(const h of houses)list.push([(h.y+3)*T-20,()=>drawHouse(h)]);
  for(const n of npcs)if(vis(n))list.push([n.y,()=>drawNPC(n)]);
  for(const c of chests)if(vis(c))list.push([c.y,()=>drawChest(c)]);
  for(const e of enemies)if(!e.dead&&vis(e))list.push([e.y,()=>drawEnemy(e)]);
  for(const d of drops)list.push([d.y,()=>drawDrop(d)]);
- if(state!=="title"&&state!=="settings"&&state!=="account")list.push([flying()?P.y+300:P.y,drawPlayer]);const net=NETS();if(net)for(const o of net.others())if(vis({x:o.rx,y:o.ry}))list.push([o.ry,()=>drawRemote(o)]);else{o.rx=o.x;o.ry=o.y}list.sort((a,b)=>a[0]-b[0]);for(const i of list)i[1]();
+ if(state!=="title"&&state!=="settings"&&state!=="account")list.push([flying()?P.y+300:P.y,drawPlayer]);const net=NETS();if(net&&!DG)for(const o of net.others())if(vis({x:o.rx,y:o.ry}))list.push([o.ry,()=>drawRemote(o)]);else{o.rx=o.x;o.ry=o.y}list.sort((a,b)=>a[0]-b[0]);for(const i of list)i[1]();
  if(state!=='title'&&state!=='select'&&state!=='settings'&&state!=='account')nameTag(P.x,P.y-52-(myMount()?myMount().h+(flying()?30:0):0),NETS()?NET.name:'Gast',P.lvl,true,NETS()?.user?.uid);
  for(const r of rings){const k=1-r.t/.4;g.globalAlpha=r.t/.4;g.strokeStyle=r.col;g.lineWidth=10;g.beginPath();g.arc(r.x??P.x,r.y??P.y-8,r.r*(.2+.8*k),0,TAU);g.stroke()}g.globalAlpha=1;
  for(const s of shots){ell(s.x,s.y,s.r,s.r,s.mine?s.col:'#d65cff',2.5);ell(s.x-2,s.y-2,s.r*.4,s.r*.4,'#fff',0)}
@@ -1388,12 +1589,13 @@ function render(){
  if(state=='inv'){buttons=[];drawInventory()}
  if(state=='loot'){buttons=[];drawLoot()}
  if(state=='dungeon'){buttons=[];drawDungeon()}
+ if(state=='dgend'){buttons=[];drawDgEnd()}
  if(state=='map'){buttons=[];drawBigMap()}
  if(state=='stable'){buttons=[];drawStable()}
  netHUD();invitePopup();if(state=='play')testBadge(205);
 }
 let last=performance.now();
-function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();requestAnimationFrame(loop)}
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();if(state!='admin')gmIn.style.display='none';drawGM();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 <script type="module" src="online.js"></script>
