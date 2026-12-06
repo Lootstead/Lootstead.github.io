@@ -129,10 +129,27 @@ function clean(o) {
   return d;
 }
 const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
+// Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
+function keepBest(d, s) {
+  if (!s || typeof s !== 'object') return d;
+  const o = JSON.parse(JSON.stringify(d));
+  for (const k of Object.keys(s)) if (!(k in o)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
+  for (const k of ['owned', 'mounts']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
+  for (const k of ['armor', 'spells', 'dup', 'stars']) if (s[k] && typeof s[k] === 'object') {
+    o[k] = { ...(o[k] || {}) };
+    for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
+  }
+  for (const k of ['lvl', 'dun', 'sword']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
+  if (!o.mount && s.mount) o.mount = s.mount;
+  if (o.gear && s.gear && !Object.values(o.gear).some(Boolean)) o.gear = { ...s.gear };
+  if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean)) o.slots = [...s.slots];
+  return o;
+}
+NET._sum = d => checksum(d);
 const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0 });
 
 let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = false, busy = false,
-  timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0;
+  timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0, lastDaily = -1;
 
 function writeLocal() {
   if (window.staleTab?.()) return; // ein neuerer Tab besitzt die lokale Sicherung
@@ -165,25 +182,32 @@ async function push() {
   clearTimeout(timer); timer = null; due = Infinity;
   if (busy || locked || !dirty || !current) { if (busy && dirty) schedule(1000); return; }
   busy = true; NET.status = 'Speichert...';
-  const data = current, sum = checksum(data), backupDue = Date.now() - lastBackup > BACKUP_EVERY;
+  const data = current, backupDue = Date.now() - lastBackup > BACKUP_EVERY;
+  let merged = data, sum = checksum(data);
   try {
     const newRev = await S.runTransaction(fs, async tx => {
       const snap = await tx.get(userRef), d = snap.data();
       if (d.sessionId !== sessionId) throw Object.assign(new Error('Sitzung'), { code: 'game/session' });
       // Nur die aktive Sitzung speichert. Eine höhere Revision ist hier ein eigener, unbestätigter Schreibvorgang.
       if (d.rev < baseRev) throw Object.assign(new Error('Konflikt'), { code: 'game/conflict' });
+      merged = keepBest(data, d.data); sum = checksum(merged);
       if (d.rev > baseRev && d.checksum === sum) return d.rev;
       const rev = d.rev + 1;
-      tx.set(userRef, { schema: 1, rev, name: NET.name, sessionId, updatedAt: S.serverTimestamp(), data, checksum: sum });
-      if (backupDue) tx.set(S.doc(userRef, 'backups', 'b' + (Math.floor(Date.now() / BACKUP_EVERY) % 12)), { rev, data, checksum: sum, createdAt: S.serverTimestamp() });
+      tx.set(userRef, { schema: 1, rev, name: NET.name, sessionId, updatedAt: S.serverTimestamp(), data: merged, checksum: sum });
+      if (backupDue) tx.set(S.doc(userRef, 'backups', 'b' + (Math.floor(Date.now() / BACKUP_EVERY) % 12)), { rev, data: merged, checksum: sum, createdAt: S.serverTimestamp() });
       return rev;
     });
     baseRev = newRev;
     // 3. Gegenprüfung: wirklich vom Server zurücklesen
     const check = (await S.getDocFromServer(userRef)).data();
     if (!check || check.rev < newRev || (check.rev === newRev && checksum(check.data) !== sum)) throw new Error('Prüfung fehlgeschlagen');
-    syncedData = data; lastFull = Date.now(); fails = 0; if (backupDue) lastBackup = Date.now();
-    dirty = current !== data && progressKey(current) !== progressKey(data);
+    // Einmal pro Tag eine Tagessicherung (14 Tage rückwärts); nur ein Zusatz, ein Fehler hier stört das Speichern nicht
+    const day = Math.floor(Date.now() / 864e5);
+    if (lastDaily !== day) { lastDaily = day; S.setDoc(S.doc(userRef, 'backups', 'd' + (day % 14)), { rev: newRev, data: merged, checksum: sum, createdAt: S.serverTimestamp() }).catch(() => {}); }
+    // Fehlendes wurde aus dem alten Stand ergänzt: auch im laufenden Spiel zurückgeben
+    if (itemKey(merged) !== itemKey(data)) { window.restoreItems?.(merged); if (current === data) current = merged; }
+    syncedData = merged; lastFull = Date.now(); fails = 0; if (backupDue) lastBackup = Date.now();
+    dirty = current !== data && current !== merged && progressKey(current) !== progressKey(merged);
     writeLocal();
     NET.status = 'Gespeichert';
     if (dirty) schedule(SYNC_NORMAL);
@@ -245,8 +269,17 @@ async function loadAccount() {
     try { const g = JSON.parse(localStorage.getItem('funkelhain-v1')); if (g && g.cls) { data = clean(g); repaired = true; localStorage.removeItem('funkelhain-v1'); } } catch { /* kein Gaststand */ }
   }
 
+  // Verlorene Gegenstände aus Sicherungen und lokaler Kopie zurückholen
+  let healed = false;
+  if (data) try {
+    const bs = (await S.getDocs(S.collection(userRef, 'backups'))).docs.map(x => x.data()).filter(b => b.data && checksum(b.data) === b.checksum);
+    let h = data;
+    for (const src of [...bs.map(b => b.data), ...(local ? [local.data] : [])]) h = keepBest(h, src);
+    if (itemKey(h) !== itemKey(data)) { data = h; repaired = healed = true; }
+  } catch (e) { console.warn('Sicherungsabgleich:', e); }
   if (locked || window.staleTab?.()) return lock('Das Spiel läuft jetzt in einem anderen Tab.');
   window.applyData(data);
+  if (healed) setTimeout(() => window.say('Verlorene Gegenstände wiederhergestellt'), 1500);
   current = data; syncedData = repaired ? null : data; dirty = repaired;
   lastFull = Date.now(); NET.ready = true; NET.status = 'Gespeichert';
   if (data) writeLocal();

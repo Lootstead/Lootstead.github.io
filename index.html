@@ -1527,6 +1527,15 @@ function applyData(o){
  if(P.cls){P.max=maxHP(P.cls);P.hp=clamp(P.hp||P.max,1,P.max)}
  Object.assign(P,spawnPos());refreshStats();hasSave=!!P.cls;found=null;spawnAll();state='title';
 }
+// Vom Speichersystem: fehlende Gegenstände aus dem Cloud-Stand ins laufende Spiel übernehmen (nie im Testmodus)
+window.restoreItems=d=>{
+ if(testMode||!P.cls)return;
+ for(const k of ['owned','mounts'])if(Array.isArray(d[k]))P[k]=[...new Set([...P[k],...d[k]])];
+ for(const k of ['armor','spells','dup','stars'])if(d[k])for(const [id,v] of Object.entries(d[k]))if(typeof v=='number')P[k][id]=Math.max(P[k][id]||0,v);
+ P.dun=Math.max(P.dun||0,d.dun||0);P.sword=Math.max(P.sword,d.sword||0);
+ if(!P.mount&&d.mount)P.mount=d.mount;if(!Object.values(P.gear).some(Boolean)&&d.gear)P.gear={...d.gear};if(!P.slots.some(Boolean)&&d.slots)P.slots=[...d.slots];
+ refreshStats();
+};
 window.P_=()=>P;window.say=say;window.packMount=()=>P.riding?MOUNTS.findIndex(m=>m.id===P.mount)+1:0;window.packGear=()=>['h','b','f'].reduce((n,s)=>{const a=armorById(P.gear[s]);return n*12+(a?a.set+1:0)},0);
 const unpackGear=n=>({h:n>=144?'h'+((n/144|0)-1):null,b:(n/12|0)%12?'b'+((n/12|0)%12-1):null,f:n%12?'f'+(n%12-1):null});window.setWorld=setWorld;window.dungeonIndex=()=>Math.min(2,dgSel/PER|0);window.packPos=()=>DG?DG.farm:P; // Datenbank-Regeln erlauben 0..2; im Dungeon bleibt man für andere am Eingang
 // Verifiziert-Abzeichen (wer es bekommt, steht in online.js unter VERIFIED)
