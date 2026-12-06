@@ -313,7 +313,7 @@ addEventListener('beforeunload', e => { if (NET.ready) window.save(); if (dirty 
 
 /* ---------- Farm-Server ---------- */
 const players = new Map();
-let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, atkCount = 0, wasAtk = false;
+let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, atkCount = 0, wasAtk = false, noSp = false;
 const r = p => R.ref(db, p);
 
 function publicState() {
@@ -321,8 +321,11 @@ function publicState() {
   const atk = P.atk > 0;
   if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 17280 * Reittier (passt in die alten Regeln)
   wasAtk = atk;
-  return { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
+  const sp = noSp ? 0 : window.castCode();
+  const st = { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
     x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 17280 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
+  if (sp) st.sp = sp; // letzte Fähigkeit: Zähler * 100 + Nummer (so sehen andere Spieler sie)
+  return st;
 }
 
 // Voller Server zuerst: der mit den meisten Spielern, der noch Platz hat
@@ -364,12 +367,14 @@ async function joinServer() {
     await R.onDisconnect(meRef).remove();
     await R.onDisconnect(slotRef).remove();
     lastSent = publicState();
-    await R.set(meRef, lastSent);
+    const init = { ...lastSent }; delete init.sp; // erst beim ersten Einsatz mitsenden
+    await R.set(meRef, init); delete lastSent.sp;
     const list = r(`players/${found.id}`);
     const upsert = snap => {
       if (snap.key === NET.user.uid) return;
       const v = { ...snap.val() }; v.x *= 8; v.y *= 8;
       const old = players.get(snap.key);
+      if (old && v.sp && v.sp !== old.sp) window.remoteCast?.({ ...old, ...v }, v.sp);
       players.set(snap.key, { ...(old || { rx: v.x, ry: v.y, walk: 0, atk: 0, seen: v.a }), ...v, uid: snap.key });
     };
     unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
@@ -380,7 +385,14 @@ async function joinServer() {
     sendTimer = setInterval(() => {
       const now = publicState(), diff = {};
       for (const k in now) if (now[k] !== lastSent[k]) diff[k] = now[k];
-      if (Object.keys(diff).length) { Object.assign(lastSent, diff); R.update(meRef, diff).catch(e => console.warn(e)); }
+      if (Object.keys(diff).length) {
+        Object.assign(lastSent, diff);
+        R.update(meRef, diff).catch(e => {
+          console.warn(e);
+          // Alte Datenbank-Regeln kennen das Feld "sp" noch nicht: dann ohne Fähigkeiten weitersenden, Bewegung geht vor
+          if ('sp' in diff && !noSp) { noSp = true; delete diff.sp; delete lastSent.sp; if (Object.keys(diff).length) R.update(meRef, diff).catch(() => {}); }
+        });
+      }
     }, 150);
   } finally { joining = false; }
 }
