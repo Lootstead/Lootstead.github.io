@@ -125,10 +125,10 @@ function checksum(data) { let h = 2166136261; for (const c of stable(data)) { h 
 // Werte vereinheitlichen (ganze Zahlen, keine undefined)
 function clean(o) {
   const d = JSON.parse(JSON.stringify(o));
-  for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword']) d[k] = Math.max(0, Math.round(d[k] || 0));
+  for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
@@ -139,7 +139,7 @@ function keepBest(d, s) {
     o[k] = { ...(o[k] || {}) };
     for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
   }
-  for (const k of ['lvl', 'dun', 'sword']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
+  for (const k of ['lvl', 'dun', 'sword', 'arm']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
   if (!o.mount && s.mount) o.mount = s.mount;
   if (o.gear && s.gear && !Object.values(o.gear).some(Boolean)) o.gear = { ...s.gear };
   if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean)) o.slots = [...s.slots];
@@ -446,11 +446,25 @@ NET.sendGlobal = async text => {
 
 function watchLobby(owner) {
   if (lobbyUnsub) lobbyUnsub();
+  let first = true; NET.run = {};
   lobbyUnsub = R.onValue(r('lobbies/' + owner), s => {
     const v = s.val() || {}, seats = {};
     for (const k of [1, 2, 3]) if (v.seats && v.seats[k]) seats[k] = v.seats[k];
-    NET.seats = seats; NET.lobbyInfo = v.info || null;
+    NET.seats = seats; NET.lobbyInfo = v.info || null; NET.run = v.run || {};
     const me = NET.user.uid;
+    // Gruppenstart: der Leiter schreibt "go", sobald alle bereit sind; alle starten gleichzeitig
+    if (first) { first = false; NET.seenGo = v.go ? v.go.id : null; }
+    else if (v.go && v.go.id !== NET.seenGo) {
+      NET.seenGo = v.go.id;
+      if (v.info && Date.now() - NET.goAt > 800) { NET.goAt = Date.now(); window.coopStart(v.go.i); }
+    }
+    if (owner === me && v.info && Object.keys(seats).length && v.info.r && Object.values(seats).every(x => x.r) && !NET.goBusy) {
+      NET.goBusy = true;
+      const id = Date.now().toString(36);
+      R.set(r(`lobbies/${me}/go`), { i: Number(v.info.s) || 0, id })
+        .then(() => R.update(r(`lobbies/${me}/info`), { r: false })).catch(e => console.warn(e))
+        .finally(() => setTimeout(() => { NET.goBusy = false; }, 1500));
+    }
     if (owner !== me && NET.lobbyOwner === owner && (!v.info || !Object.values(seats).some(x => x.u === me))) {
       NET.lobbyOwner = null; window.say('Die Gruppe wurde aufgelöst'); watchLobby(me);
     }
@@ -465,13 +479,43 @@ NET.invite = async function (uid) {
   try {
     const info = r(`lobbies/${me}/info`);
     await R.onDisconnect(r(`lobbies/${me}`)).remove();
-    await R.set(info, { d: window.dungeonIndex(), n: NET.name, l: P.lvl, c: P.cls });
+    await R.set(info, { d: window.dungeonIndex(), s: window.dungeonSel(), r: false, n: NET.name, l: P.lvl, c: P.cls });
     const inv = r(`invites/${uid}/${me}`);
     await R.onDisconnect(inv).remove();
     await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
     window.say('Einladung gesendet');
   } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
 };
+
+NET.goAt = 0;
+// Auswahl des Leiters (alle sehen dasselbe Dungeon) und Bereit-Status
+NET.setSel = async function (sel) {
+  if (NET.lobbyOwner || !NET.lobbyInfo) return;
+  const me = NET.user.uid;
+  try {
+    await R.update(r(`lobbies/${me}/info`), { s: sel, r: false });
+    for (const k of Object.keys(NET.seats)) R.set(r(`lobbies/${me}/seats/${k}/r`), false).catch(() => {});
+  } catch (e) { console.warn(e); }
+};
+NET.setReady = async function (v) {
+  try {
+    if (NET.lobbyOwner) await R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), !!v);
+    else if (NET.lobbyInfo) await R.update(r(`lobbies/${NET.user.uid}/info`), { r: !!v });
+  } catch (e) { console.warn(e); window.say('Bereit setzen fehlgeschlagen'); }
+};
+NET.clearReady = () => { if (NET.lobbyOwner) R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), false).catch(() => {}); else if (NET.lobbyInfo) R.update(r(`lobbies/${NET.user.uid}/info`), { r: false }).catch(() => {}); };
+// Mitspieler im Dungeon: eigene Position ca. 6x pro Sekunde
+let ranIn = null;
+setInterval(() => {
+  if (!NET.user) return;
+  const owner = NET.lobbyOwner || NET.user.uid, node = r(`lobbies/${owner}/run/${NET.user.uid}`);
+  const inD = window.coopPos && window.coopPos() && (NET.lobbyOwner || Object.keys(NET.seats).length);
+  if (inD) {
+    const q = window.coopPos();
+    if (ranIn !== owner) { ranIn = owner; R.onDisconnect(node).remove().catch(() => {}); }
+    R.set(node, { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w }).catch(() => {});
+  } else if (ranIn) { R.remove(r(`lobbies/${ranIn}/run/${NET.user.uid}`)).catch(() => {}); ranIn = null; }
+}, 160);
 
 NET.decline = async function () {
   const p = NET.pending; if (!p) return; NET.pending = null;
