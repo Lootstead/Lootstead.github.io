@@ -93,7 +93,7 @@ function setWorld(name){
   road(CX,CY,x,y);
   for(let dx=-9;dx<=9;dx++)for(let dy=-9;dy<=9;dy++){const r=Math.hypot(dx,dy);if(r<=9)put(x+dx,y+dy,4,r<7&&hash(x+dx,y+dy,32)<.03?OID.bone:0)}
   for(let i=0;i<10;i++)put(x+Math.round(Math.cos(i/10*TAU+.3)*8),y+Math.round(Math.sin(i/10*TAU+.3)*8),null,OID.pillar);
-  put(x,y-6,null);chests.push({x:x*T+T/2,y:(y-6)*T+T/2});
+  put(x,y-6,null);chests.push({x:x*T+T/2,y:(y-6)*T+T/2,b:1});
   bosses.push({n,x:x*T,y:y*T,b,name:BIOMES[b].boss[0],col:BIOMES[b].boss[1],until:0});
  }
  chests.forEach((c,i)=>c.i=name+':'+i);
@@ -207,7 +207,7 @@ function kill(e){
  if(Math.random()<.18)drops.push({x:e.x,y:e.y,vx:0,vy:0,type:'heart',t:0});
  dropWeapon(e);
  if(P.quest==1&&job().kind==e.kind&&!e.minion)progress();
- if(e.kind=='king'){king=null;e.boss.until=Date.now()+120000;e.minion=true;enemies=enemies.filter(o=>o===e||!o.minion);shots=[];shake=1;say(e.name+' besiegt!');save()}
+ if(e.kind=='king'){king=null;e.boss.until=Date.now()+120000;if(!DG&&e.boss.n!=null)chests.push({x:e.x,y:e.y+55,boss:1,temp:1,t:5,z:e.lvl,i:'boss:'+Date.now()});e.minion=true;enemies=enemies.filter(o=>o===e||!o.minion);shots=[];shake=1;say(e.name+' besiegt!');save()}
 }
 function dropWeapon(e){
  if(e.minion&&e.kind!='king')return;
@@ -260,7 +260,7 @@ function dodge(){if(P.dcd>0||P.riding)return;P.dcd=.9;P.dash=.18;P.inv=Math.max(
 function drink(){if(P.pcd>0)return;if(P.pot<=0){say('Keine Tränke');return}if(P.hp>=P.max){say('Du bist topfit');return}P.pot--;P.pcd=6;const v=Math.round(P.max*.45);P.hp=Math.min(P.max,P.hp+v);float(P.x,P.y-40,'+'+v,'#7dff8a');jingle([500,750])}
 function nearThing(){
  for(const n of npcs)if(dist(n,P)<70)return{label:'Reden',fn:()=>interactNPC(n),o:n};
- for(const c of chests)if(chestReady(c)&&dist(c,P)<62)return{label:'Öffnen',o:c,fn:()=>openChest(c)};
+ for(const c of chests)if(chestReady(c)&&dist(c,P)<62){const q=CH_T[chestTier(c)];return P.lvl<q.lvl?{label:q.n+': Level '+q.lvl+' nötig',o:c,fn:()=>say(q.n+' braucht Level '+q.lvl)}:{label:q.n+' öffnen',o:c,fn:()=>openChest(c)}}
  return null;
 }
 function action(a){
@@ -521,8 +521,34 @@ addEventListener('keydown',e=>{
  const m={' ':'atk',j:'atk',f:'fire',k:'fire',shift:'dash',l:'dash',q:'pot',e:'use',m:'mute',i:'bag','1':'sp1','2':'sp2',p:'dungeon',n:'map',r:'mount',o:'admin'};if(m[k])action(m[k]);
 });
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;joy=null;held=null});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;joy=null;held=null;curDown=false});
+// Rechtsklick-Menü würde Tastenloslassen verschlucken (Figur läuft endlos weiter): Menü sperren und Tasten zurücksetzen
+addEventListener('contextmenu',e=>{for(const k in keys)keys[k]=false;if(e.target.tagName!=='INPUT')e.preventDefault()});
+/* ---------- Eigener Mauszeiger: kleine Hand, die zeigt; beim Klicken biegt sich der Finger ---------- */
+const FINE=matchMedia('(pointer:fine)').matches;
+function handSVG(d){
+ const dy=d?4.5:3,fy=d?6.5:2,fh=d?12.5:17,sh=[['rect',{x:17,y:12,width:6.5,height:10,rx:3.2}],['rect',{x:22.5,y:13.5,width:6.5,height:10,rx:3.2}],['rect',{x:10.5,y:fy,width:7,height:fh,rx:3.5}],['ellipse',{cx:8,cy:21,rx:4.5,ry:3.5,transform:'rotate(-25 8 21)'}],['rect',{x:8.5,y:15,width:21,height:14,rx:6.5}]],cuff=['rect',{x:11,y:28,width:15,height:6,rx:2.5}];
+ const el=([t,a],x)=>'<'+t+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+' '+x+'/>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42"><g transform="translate(2.5 '+dy+')" stroke-linejoin="round">'
+  +[...sh,cuff].map(o=>el(o,'fill="#2b1d2e" stroke="#2b1d2e" stroke-width="5"')).join('')
+  +sh.map(o=>el(o,'fill="#fffaf0"')).join('')+el(cuff,'fill="#6fb6ff"')
+  +'<path d="M17.4 17v6M23 18.5v5M11 29h15" stroke="#2b1d2e" stroke-width="1.8" stroke-linecap="round" fill="none"/><ellipse cx="14" cy="9" rx="1.2" ry="3" fill="#fff" opacity=".9"/></g></svg>';
+}
+const HAND=[0,1].map(d=>{const i=new Image();i.src='data:image/svg+xml,'+encodeURIComponent(handSVG(d));return i}),HOT=[[17,5],[17,11]];
+let mx=0,my=0,curOn=false,curDown=false;
+if(FINE){
+ const st=document.createElement('style');st.textContent='canvas{cursor:none}#auth,#auth button{cursor:url("'+HAND[0].src+'") 17 5,pointer}';document.head.appendChild(st);
+ document.addEventListener('pointermove',e=>{if(e.pointerType=='mouse'){mx=e.clientX/S;my=e.clientY/S;curOn=e.target===cv}});
+ document.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'&&e.button==0)curDown=true});
+ document.addEventListener('pointerup',()=>curDown=false);
+ document.addEventListener('mouseleave',()=>curOn=false);
+}
+function drawCursor(){
+ if(!FINE||!curOn||touchUI)return;const d=+curDown,h=HOT[d];
+ if(HAND[d].complete)g.drawImage(HAND[d],mx-h[0]/S,my-h[1]/S,42/S,42/S);
+}
 cv.addEventListener('pointerdown',e=>{
+ if(e.pointerType=='mouse'&&e.button!==0)return;
  audio();if(e.pointerType=='touch')touchUI=true;const x=e.clientX/S,y=e.clientY/S;
  for(const b of buttons)if(b.r?Math.hypot(x-b.x,y-b.y)<b.r+8:x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){if(b.a=='atk')held=e.pointerId;b.fn?b.fn():action(b.a);return}
  if(state!='play')return;
@@ -961,11 +987,41 @@ function drawNPC(n){
  if(n.id=='stable'){for(const [a,b] of [[-38,6],[-52,12]]){box(n.x+a-13,n.y+b-9,27,19,4,'#f2cd5c');shape(`M${n.x+a-4} ${n.y+b-9}v19M${n.x+a+5} ${n.y+b-9}v19`,null,2)}if(!P.mounts.length)txt('!',n.x,n.y-62+Math.sin(time*5)*4,30,'#ffd23f','center',6)}
  if(n.id=='elder'&&P.quest!=1)txt('!',n.x,n.y-60+Math.sin(time*5)*4,30,'#ffd23f','center',6);
 }
+const CH_T=[
+ {n:'Holztruhe',lvl:1,c:['#a9672f','#c58340','#6b4423','#e3b04b'],dot:'#c58340'},
+ {n:'Eisentruhe',lvl:8,c:['#78808e','#9aa3b2','#454b57','#e6e6f0'],dot:'#b9c3d4'},
+ {n:'Goldtruhe',lvl:20,c:['#d89a1f','#f6c744','#9c600d','#fff1a8'],dot:'#ffd23f'},
+ {n:'Kristalltruhe',lvl:38,c:['#3f93c9','#7fd3f5','#25597f','#e6fbff'],dot:'#5fd0ff'},
+ {n:'Obsidiantruhe',lvl:58,c:['#352a48','#54456e','#ff7a2b','#ffb35c'],dot:'#ff7a2b'},
+ {n:'Bosstruhe',lvl:1,c:['#7a2d3a','#a63a4c','#ffc83d','#ffe9a8'],dot:'#ff4d6d'}];
+// Truhenstufe richtet sich nach der Zone; Truhen an Boss-Plätzen sind eine Stufe besser
+function chestTier(c){
+ if(c.t==null){const z=zoneLevel(c.x,c.y),top=[0,8,20,40,60].filter(m=>z>=m).length-1,r=hash(c.x|0,c.y|0,77);c.t=clamp(top-(r<.5?0:r<.8?1:2)+(c.b?1:0),0,4)}
+ return c.t;
+}
+// Zeichnet eine Truhe um (0,0), ca. 40 Einheiten breit
+function drawChestArt(tier,open){
+ const [bd,ld,bn,lk]=CH_T[tier].c;
+ if(open){box(-19,-24,38,14,6,ld);for(const x of [-15,9])box(x,-24,6,14,2,bn,2.5)}
+ box(-19,-6,38,20,4,bd);g.strokeStyle='rgba(43,29,46,.35)';g.lineWidth=2;for(const x of [-6,6]){g.beginPath();g.moveTo(x,-5);g.lineTo(x,13);g.stroke()}
+ for(const x of [-15,9])box(x,-6,6,20,2,bn,2.5);
+ if(tier==1)for(const x of [-12,12])for(const y of [-2,9])ell(x,y,1.3,1.3,'#f4f4fa',0);
+ if(open){box(-16,-8,32,7,3,'#2b1a2e');ell(0,-6,14,3.5,'#fff6a8',0);return}
+ g.beginPath();g.moveTo(-20,-6);g.lineTo(-20,-12);g.quadraticCurveTo(-20,-25,0,-25);g.quadraticCurveTo(20,-25,20,-12);g.lineTo(20,-6);g.closePath();g.fillStyle=ld;g.fill();
+ g.save();g.clip();g.fillStyle=bn;for(const x of [-15,9])g.fillRect(x,-27,6,22);g.restore();g.lineWidth=3;g.strokeStyle=INK;g.stroke();ell(-8,-19,6,2,'rgba(255,255,255,.35)',0);
+ box(-5,-10,10,11,3,lk,2.5);ell(0,-5,1.8,1.8,INK,0);
+ if(tier==2)ell(0,-24,3.5,3.5,'#ff4d6d',2);
+ if(tier==3){poly([[-10,-22],[-7,-34],[-3,-23]],'#bff0ff',2.5);poly([[-3,-24],[1,-39],[6,-24]],'#e6fbff',2.5);poly([[5,-23],[9,-32],[12,-21]],'#9fe0ff',2.5)}
+ if(tier==4){poly([[-13,-21],[-10,-32],[-5,-24]],ld,2.5);poly([[5,-24],[10,-32],[13,-21]],ld,2.5);g.globalAlpha=.6+Math.sin(time*4)*.3;for(const x of [-12,12])ell(x,4,2.3,4.5,bn,0);ell(0,-19,3,2,bn,0);g.globalAlpha=1}
+ if(tier==5){poly([[-10,-24],[-12,-36],[-6,-31],[0,-40],[6,-31],[12,-36],[10,-24]],'#ffd23f',2.5);ell(0,-30,2.6,2.6,'#ff4d6d',1.5)}
+}
 function drawChest(c){
- const open=!chestReady(c);shadow(c.x,c.y+12,20);
- box(c.x-18,c.y-8,36,21,4,'#b8763a');
- if(open){box(c.x-18,c.y-25,36,12,5,'#7c4f30');box(c.x-15,c.y-10,30,6,2,'#3b2440',2)}
- else{box(c.x-20,c.y-20,40,15,7,'#d18c46');box(c.x-5,c.y-11,10,12,2,'#ffd23f');if(Math.sin(time*3+c.i)>.8)icon('sparkle',c.x+14,c.y-24,16)}
+ const t=chestTier(c),q=CH_T[t],open=!chestReady(c),big=c.boss&&c.temp?1.3:1;
+ shadow(c.x,c.y+12,22*big);
+ if(!open&&t>=2){g.globalAlpha=.22+Math.sin(time*3+c.x)*.07;ell(c.x,c.y-4,36*big,24*big,q.dot,0);g.globalAlpha=1}
+ g.save();g.translate(c.x,c.y);g.scale(big,big);drawChestArt(t,open);g.restore();
+ if(!open&&t>=2&&Math.sin(time*3+c.x)>.8)icon('sparkle',c.x+16*big,c.y-26*big,16);
+ if(!open&&P.lvl<q.lvl)txt('Lv '+q.lvl,c.x,c.y-34*big-6,12,'#ff8f8f','center',3);
 }
 function drawDrop(d){
  const y=d.y-6+Math.sin(time*6+d.x)*3;shadow(d.x,d.y+6,7);
@@ -1127,7 +1183,7 @@ function drawGM(){
   const age=time-m.at,a=Math.max(0,Math.min(1,age/.3,(GM_LIFE-age)/1.5)),rest=': '+m.t,tw=textW(m.n,15)+22+textW(rest,15),fs=Math.min(15,15*(W-50)/tw),sc=fs/15,tot=tw*sc,bw=Math.min(W,tot+220),x0=(W-bw)/2,y=y0+i*30;
   const gr=g.createLinearGradient(x0,0,x0+bw,0);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(.28,'rgba(0,0,0,.6)');gr.addColorStop(.72,'rgba(0,0,0,.6)');gr.addColorStop(1,'rgba(0,0,0,0)');
   g.globalAlpha=a;g.fillStyle=gr;g.fillRect(x0,y,bw,26);
-  let x=(W-tot)/2;txt(m.n,x,y+14,fs,'#ffe45c','left',0);x+=textW(m.n,fs)+4;badge(x+9*sc,y+13,18*sc);x+=18*sc;txt(rest,x,y+14,fs,'#fff','left',0);g.globalAlpha=1;
+  let x=(W-tot)/2;txt(m.n,x,y+14,fs,'#fff','left',0);x+=textW(m.n,fs)+4;badge(x+9*sc,y+13,18*sc);x+=18*sc;txt(rest,x,y+14,fs,'#fff','left',0);g.globalAlpha=1;
  });
 }
 function drawAdmin(){
@@ -1158,11 +1214,13 @@ function chooseClass(c){
 let loot=null,invSel=null;
 function openChest(c){
  for(const k in P.chestT)if(Date.now()-P.chestT[k]>CHEST_WAIT)delete P.chestT[k];
- P.chestT[c.i]=Date.now();
- const z=zoneLevel(c.x,c.y),it=rollItem('weapon',z,1),w=itemData(it),nw=giveItem(it),coins=Math.round((10+z*4)*rnd(.8,1.3)),extra=[];P.coins+=coins;
- for(const [kind,p] of [['armor',.45],['spell',.18]])if(Math.random()<p){const e=rollItem(kind,z,1),n=giveItem(e);extra.push({it:e,nw:n})}
+ const t=chestTier(c);if(P.lvl<CH_T[t].lvl)return;
+ if(c.temp)chests=chests.filter(o=>o!==c);else P.chestT[c.i]=Date.now();
+ const z=c.z||zoneLevel(c.x,c.y),boss=t==5,bonus=boss?3:1+t*.5,m=boss?5:1+t*.7,it=rollItem('weapon',z,bonus,boss?3:t),w=itemData(it),nw=giveItem(it),coins=Math.round((10+z*4)*rnd(.8,1.3)*m),extra=[];P.coins+=coins;
+ const more=boss?[['armor',1,2],['armor',.6,1],['spell',.8,0]]:[['armor',.45+t*.1,Math.max(0,t-1)],['spell',.18+t*.07,0]];
+ for(const [kind,p,fl] of more)if(Math.random()<p){const e=rollItem(kind,z,bonus,fl),n=giveItem(e);extra.push({it:e,nw:n})}
  const pot=P.pot<10&&Math.random()<.6;if(pot)P.pot++;
- loot={w,nw,coins,extra,pot,t:0,phase:0,bits:[]};state='loot';joy=null;held=null;save();
+ loot={w,nw,coins,extra,pot,tier:t,t:0,phase:0,bits:[]};state='loot';joy=null;held=null;save();
 }
 function updateLoot(dt){
  const L=loot;L.t+=dt;
@@ -1181,11 +1239,9 @@ function drawLoot(){
  g.save();
  const drop=t<.45?-(1-(t/.45)**2)*H*.7:0,sh=L.phase==1?Math.sin(t*55)*(t-.4)*6:0,sq=t>.45&&t<.7?Math.sin((t-.45)*12.6)*.18:0;
  g.translate(cx+sh,cy+drop);g.scale(k*(1+sq),k*(1-sq));
- ell(0,40,70,14,'rgba(0,0,0,.35)',0);
- if(L.phase==2){box(-50,-52,100,30,12,'#7c4f30',4);box(-46,-12,92,20,5,'#3b2440',4);ell(0,-6,42,14,'#fff6a8',0)}
- box(-50,-4,100,44,8,'#b8763a',4);for(const x of [-34,24])box(x,-4,10,44,2,'#ffc83d',3);
- if(L.phase<2){box(-54,-34,108,36,16,'#d18c46',4);for(const x of [-34,24])box(x,-34,10,36,3,'#ffc83d',3);box(-11,-9,22,25,5,'#ffd23f',3.5);ell(0,1,4,4,INK,0);box(-2,2,4,8,1,INK,0);
-  if(L.phase==1&&t>1){g.globalAlpha=(t-1)*1.5;shape('M-46 0L46 0',null,8);g.strokeStyle='#fff6a8';g.lineWidth=4;g.stroke(new Path2D('M-46 0L46 0'));g.globalAlpha=1}}
+ ell(0,50,70,14,'rgba(0,0,0,.35)',0);
+ g.save();g.translate(0,15.6);g.scale(2.6,2.6);drawChestArt(L.tier||0,L.phase==2);g.restore();
+ if(L.phase==1&&t>1){g.globalAlpha=(t-1)*1.5;g.strokeStyle='#fff6a8';g.lineWidth=5;g.beginPath();g.moveTo(-48,0);g.lineTo(48,0);g.stroke();g.globalAlpha=1}
  g.restore();
  if(L.phase==2){
   const p=Math.min(1,o/.7),ease=1-(1-p)**3,wy=cy-20*k-ease*105*k+Math.sin(t*3)*5;
@@ -1538,7 +1594,7 @@ function drawMapArea(sx,sy,sw,sh,x,y,w,h,big){
  box(x-4,y-4,w+8,h+8,8,'#fff0cf');g.imageSmoothingEnabled=false;g.drawImage(mini,sx,sy,sw,sh,x,y,w,h);g.imageSmoothingEnabled=true;
  const pos=o=>[x+clamp((o.x/T-sx)/sw,0,1)*w,y+clamp((o.y/T-sy)/sh,0,1)*h],inside=o=>o.x/T>sx&&o.x/T<sx+sw&&o.y/T>sy&&o.y/T<sy+sh;
  const dot=(o,c,r)=>ell(...pos(o),r,r,c,1.2);
- if(!big)for(const c of chests)if(inside(c)&&chestReady(c))dot(c,'#d18c46',2.2);
+ if(!big)for(const c of chests)if(inside(c)&&chestReady(c))dot(c,CH_T[chestTier(c)].dot,2.4);
  for(const b of bosses)if(big||inside(b))icon('crown',...pos(b),big?18:13);
  for(const n of big?[spawnPos()]:npcs)if(inside(n))dot(n,'#fff',big?5:2);
  if(NETS())for(const o of NET.others())if(inside(o))dot(o,'#4aa8ff',2.6);
@@ -1595,7 +1651,7 @@ function render(){
  netHUD();invitePopup();if(state=='play')testBadge(205);
 }
 let last=performance.now();
-function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();if(state!='admin')gmIn.style.display='none';drawGM();requestAnimationFrame(loop)}
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();if(state!='admin')gmIn.style.display='none';drawGM();drawCursor();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 <script type="module" src="online.js"></script>
