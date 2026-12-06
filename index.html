@@ -1727,8 +1727,8 @@ function invitePopup(){
 function party(){
  const n=NETS(),me={n:n?n.name:'Du',l:P.lvl,c:P.cls,u:n?.user?.uid};
  if(!n)return[me];
- const seats=Object.values(n.seats);
- if(n.lobbyOwner)return[{...(n.lobbyInfo||{n:'...',l:1,c:'warrior'}),u:n.lobbyOwner},...seats];
+ const seats=Object.values(n.seats).filter(x=>x&&typeof x.u=='string'&&typeof x.n=='string');
+ if(n.lobbyOwner)return[{n:'...',l:1,c:'warrior',...(n.lobbyInfo||{}),u:n.lobbyOwner},...seats];
  return[{...me,r:!!n.lobbyInfo?.r},...seats];
 }
 let srvPage=0;
@@ -1833,7 +1833,11 @@ function drawUpdate(){
  btn(x+w-108,y+8,98,32,'Neu laden','#5fc46a',reloadNow);
 }
 let last=performance.now();
-function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);render();if(state!='admin')gmIn.style.display='none';drawGM();drawUpdate();drawCursor();requestAnimationFrame(loop)}
+let loopErr=0;
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
+ try{update(dt);render();if(state!='admin')gmIn.style.display='none';drawGM();drawUpdate();drawCursor()}
+ catch(e){if(loopErr++<5)console.error(e);try{g.restore()}catch(_){}}
+ requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
 <script type="module" src="online.js"></script>

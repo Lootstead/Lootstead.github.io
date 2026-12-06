@@ -449,7 +449,7 @@ function watchLobby(owner) {
   let first = true; NET.run = {};
   lobbyUnsub = R.onValue(r('lobbies/' + owner), s => {
     const v = s.val() || {}, seats = {};
-    for (const k of [1, 2, 3]) if (v.seats && v.seats[k]) seats[k] = v.seats[k];
+    for (const k of [1, 2, 3]) if (v.seats && v.seats[k] && typeof v.seats[k].u === 'string' && typeof v.seats[k].n === 'string') seats[k] = v.seats[k];
     NET.seats = seats; NET.lobbyInfo = v.info || null; NET.run = v.run || {};
     const me = NET.user.uid;
     // Gruppenstart: der Leiter schreibt "go", sobald alle bereit sind; alle starten gleichzeitig
