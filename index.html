@@ -1526,7 +1526,7 @@ function coopEv(t,a,b,c){
  for(const k in NET.seats){const u=NET.seats[k].u;(co.evq[u]=co.evq[u]||[]).push(ev);if(co.evq[u].length>8)co.evq[u].shift();co.ed=1}
 }
 function coopHurt(u,dmg,x,y){if(u.inv>0)return;u.inv=.8;if(!DG||!DG.coop)return;const co=DG.coop,ev=[++co.eseq,'d',Math.round(dmg),Math.round(x),Math.round(y)].join(',');(co.evq[u.uid]=co.evq[u.uid]||[]).push(ev);if(co.evq[u.uid].length>8)co.evq[u.uid].shift();co.ed=1}
-function coopFail(){if(!DG||!DG.coop)return;if(++DG.coop.fails>=3){DG.coop=null;say('Mehrspieler im Dungeon nicht verfügbar – du spielst allein weiter')}}
+function coopFail(){if(!DG||!DG.coop)return;if(++DG.coop.fails>=3){DG.coop=null;say('Koop nicht möglich (Firebase-Regeln veraltet?) – du spielst allein weiter')}}
 function coopPromote(msg){if(!DG||!DG.coop)return;DG.coop=null;say(msg)}
 function coopStep(dt){
  const c=DG.coop,n=NETS();if(!n||n.noCoop){DG.coop=null;return}
@@ -1538,7 +1538,7 @@ function coopStep(dt){
   if(c.ed&&(c.ed+=dt)>.06){c.ed=0;for(const u in c.evq)n.coopSend('ev',c.rid+'|'+c.evq[u].join(';'),u).catch(()=>{})}
  }else{
   if(c.t>2&&!n.lobbyOwner){coopPromote('Gruppe aufgelöst – du spielst allein weiter');return}
-  if(time-c.last>4){coopPromote('Verbindung zur Gruppe verloren – du spielst allein weiter');return}
+  if(time-c.last>4){coopPromote('Keine Daten vom Gruppenleiter (Firebase-Regeln veraltet?) – du spielst allein weiter');return}
   if(c.hdirty&&(c.hd+=dt)>=.08){c.hd=0;c.hdirty=0;n.coopSend('hits',c.rid+'|'+c.hq.map(h=>h.s).join(';')).catch(()=>coopFail());c.hq=c.hq.filter(h=>time-h.t<1.2)}
  }
 }

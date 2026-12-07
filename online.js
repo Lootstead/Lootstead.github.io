@@ -489,6 +489,8 @@ NET.invite = async function (uid) {
     const inv = r(`invites/${uid}/${me}`);
     await R.onDisconnect(inv).remove();
     await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
+    // Regeln-Check: fehlen die neuen Firebase-Regeln, wird der Gruppenmodus vorher abgeschaltet statt mitten im Dungeon zu scheitern
+    R.set(r(`lobbies/${me}/mob`), 'p').catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: database.rules.json neu veröffentlichen'); });
     window.say('Einladung gesendet');
   } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
 };
@@ -555,6 +557,7 @@ NET.accept = async function () {
       try { await R.set(seat, { u: me, n: NET.name, l: P.lvl, c: P.cls }); } catch { continue; }
       await R.onDisconnect(seat).remove();
       NET.lobbyOwner = p.from; NET.mySeat = k;
+      R.set(r(`lobbies/${p.from}/hits/${me}`), 'p').catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: Koop-Dungeon nicht möglich'); });
       watchLobby(p.from);
       await R.remove(r(`invites/${me}/${p.from}`));
       window.openDungeon();
