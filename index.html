@@ -1938,10 +1938,21 @@ let updAvail=false;
 (async()=>{
  if(!/^https?:/.test(location.protocol))return;
  const urls=['index.html','online.js'].map(u=>new URL(u,location.href).href);
- const stamp=async u=>{try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)return null;const t=await r.text();let h=0;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return t.length+':'+h}catch(e){return null}};
- const base=await Promise.all(urls.map(u=>stamp(u)));let seen=null;
- const check=async()=>{if(updAvail||document.hidden)return;const now=await Promise.all(urls.map(u=>stamp(u))),d=now.map((k,i)=>k&&base[i]&&k!==base[i]?k:'').join('|');if(!d.replace(/\|/g,'')){seen=null;return}if(seen===d)updAvail=true;else seen=d};
- window.checkUpdate=check;setInterval(check,90000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+ /* billig: bedingte Anfrage (ETag) -> der Server antwortet meist nur mit 304, ohne Daten */
+ const tag=async u=>{try{const r=await fetch(u,{cache:'no-cache'});if(!r.ok)return null;return r.headers.get('etag')||r.headers.get('last-modified')||''}catch(e){return null}};
+ const hash=async u=>{try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)return null;const t=await r.text();let h=0;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return t.length+':'+h}catch(e){return null}};
+ const tags=await Promise.all(urls.map(tag)),base=await Promise.all(urls.map(hash));let busy=false;
+ const diff=async()=>{for(let i=0;i<urls.length;i++){const k=await hash(urls[i]);if(k&&base[i]&&k!==base[i])return k}return ''};
+ const check=async()=>{if(updAvail||document.hidden||busy)return;busy=true;try{
+  let ch=false;
+  for(let i=0;i<urls.length;i++){const t=await tag(urls[i]);if(t===null)continue;if(t===''||t!==tags[i]){ch=true;tags[i]=t||tags[i]}}
+  if(!ch)return;
+  const d=await diff();if(!d)return;
+  await new Promise(r=>setTimeout(r,3000));
+  if(d===await diff())updAvail=true;
+ }finally{busy=false}};
+ window.checkUpdate=check;setInterval(check,20000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});window.addEventListener('focus',check);window.addEventListener('online',check);
 })();
 function reloadNow(){try{save()}catch(e){}if(window.NET?.user&&NET.reload)NET.reload();else location.reload()}
 function drawUpdate(){
