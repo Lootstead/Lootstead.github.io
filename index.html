@@ -1525,6 +1525,7 @@ function coopEv(t,a,b,c){
  if(!DG||!DG.coop||!DG.coop.host)return;const co=DG.coop,ev=[++co.eseq,t,a,b,c].join(',');
  for(const k in NET.seats){const u=NET.seats[k].u;(co.evq[u]=co.evq[u]||[]).push(ev);if(co.evq[u].length>8)co.evq[u].shift();co.ed=1}
 }
+function coopEvTo(uid,t,a,b,c){if(!DG||!DG.coop)return;const co=DG.coop;(co.evq[uid]=co.evq[uid]||[]).push([++co.eseq,t,a,b,c].join(','));if(co.evq[uid].length>8)co.evq[uid].shift();co.ed=1}
 function coopHurt(u,dmg,x,y){if(u.inv>0)return;u.inv=.8;if(!DG||!DG.coop)return;const co=DG.coop,ev=[++co.eseq,'d',Math.round(dmg),Math.round(x),Math.round(y)].join(',');(co.evq[u.uid]=co.evq[u.uid]||[]).push(ev);if(co.evq[u.uid].length>8)co.evq[u.uid].shift();co.ed=1}
 function coopFail(e){if(!DG||!DG.coop)return;DG.coop.err=String(e&&(e.code||e.message)||'?').slice(0,40);if(++DG.coop.fails>=3){DG.coop=null;say('Koop nicht möglich (Firebase-Regeln veraltet?) – du spielst allein weiter')}}
 function coopPromote(msg){if(!DG||!DG.coop)return;DG.coop=null;say(msg)}
@@ -1592,7 +1593,7 @@ window.coopHits=(uid,str)=>{
 window.coopEvIn=str=>{
  const c=DG&&DG.coop;if(!c||c.host)return;const i=str.indexOf('|');if(str.slice(0,i)!==c.rid)return;
  for(const rec of str.slice(i+1).split(';')){const [sq,t,a,b,cc]=rec.split(',');if(!(+sq>c.eseq))continue;c.eseq=+sq;
-  if(t=='d')hurtPlayer(+a,+b,+cc);else if(t=='r'&&state=='play'&&P.hp>0)P.hp=Math.min(P.max,P.hp+Math.round(P.max*(+a)/100));else if(t=='v')P.inv=Math.max(P.inv,1)}
+  if(t=='d')hurtPlayer(+a,+b,+cc);else if(t=='r'&&state=='play'&&P.hp>0)P.hp=Math.min(P.max,P.hp+Math.round(P.max*(+a)/100));else if(t=='v')P.inv=Math.max(P.inv,1);else if(t=='t'){P.x=+a;P.y=+b;P.inv=Math.max(P.inv,1.5)}}
 };
 
 function dgAskLeave(){if(DG.ask>time)dgLeave();else{DG.ask=time+3;say('Nochmal tippen zum Verlassen')}}
@@ -1612,7 +1613,11 @@ function dgTick(dt){
  if(guest)return;
  if(!DG.fight){
   const ins=q=>Math.abs(q.x-(r.cx+.5)*T)<=(r.hw+.5)*T-18&&Math.abs(q.y-(r.cy+.5)*T)<=(r.hh+.5)*T-18;
-  if(!(state=='play'&&ins(P))&&!(DG.coop&&(DG.coop.tg||[]).some(ins)))return;
+  const A=[];if((state=='play'||state=='inv')&&P.hp>0)A.push(P);if(DG.coop)A.push(...DG.coop.tg);
+  if(!A.some(ins)){DG.wt=0;return}
+  if(!A.every(ins)){if(!DG.wt)say('Warte auf deine Mitspieler …');if((DG.wt=(DG.wt||0)+dt)<6)return}
+  DG.wt=0;const cx=r.cx*T+T/2,cy=r.cy*T+T/2;
+  for(const q of A)if(!ins(q)){if(q===P){P.x=cx;P.y=cy;P.inv=Math.max(P.inv,1.5)}else coopEvTo(q.uid,'t',Math.round(cx),Math.round(cy),0)}
   DG.fight=true;DG.wave=0;dgGates(r,11);P.inv=Math.max(P.inv,1);coopEv('v',1,0,0);beep(110,.35,'sawtooth',.08,-40);dgSpawn(r.foes[0]||[]);
   if(r.foes.length>1)say('Welle 1/'+r.foes.length);
  }else if(!enemies.some(e=>!e.dead)){
