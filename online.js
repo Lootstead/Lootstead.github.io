@@ -125,7 +125,7 @@ function checksum(data) { let h = 2166136261; for (const c of stable(data)) { h 
 // Werte vereinheitlichen (ganze Zahlen, keine undefined)
 function clean(o) {
   const d = JSON.parse(JSON.stringify(o));
-  for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm']) d[k] = Math.max(0, Math.round(d[k] || 0));
+  for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
 const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
@@ -139,14 +139,14 @@ function keepBest(d, s) {
     o[k] = { ...(o[k] || {}) };
     for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
   }
-  for (const k of ['lvl', 'dun', 'sword', 'arm']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
+  for (const k of ['lvl', 'dun', 'sword', 'arm', 'pt']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
   if (!o.mount && s.mount) o.mount = s.mount;
   if (o.gear && s.gear && !Object.values(o.gear).some(Boolean)) o.gear = { ...s.gear };
   if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean)) o.slots = [...s.slots];
   return o;
 }
 NET._sum = d => checksum(d);
-const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0 });
+const progressKey = d => stable({ ...d, x: 0, y: 0, hp: 0, pt: 0 });
 
 let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = false, busy = false,
   timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0, lastDaily = -1;
@@ -166,10 +166,32 @@ function schedule(ms) {
   clearTimeout(timer); due = at; timer = setTimeout(push, ms);
 }
 
+/* ---------- Bestenliste ---------- */
+let lastBoard = 0;
+function publishBoard(d) {
+  if (!NET.user || !d.cls || Date.now() - lastBoard < 60000) return;
+  lastBoard = Date.now();
+  const lvl = Math.min(999, Math.max(1, d.lvl | 0));
+  R.set(r('board/' + NET.user.uid), {
+    n: NET.name, l: lvl, ls: lvl * 1e6 + Math.min(999999, d.xp | 0),
+    c: Math.min(1e12, d.coins | 0), t: Math.min(1e9, Math.round(d.pt || 0)), u: R.serverTimestamp()
+  }).catch(e => { lastBoard = Date.now() - 30000; console.warn('Bestenliste:', e?.code || e); });
+}
+// key: 'ls' (Level), 'c' (Münzen), 't' (Spielzeit); liefert die besten 10, beste zuerst
+NET.board = async function (key) {
+  if (!['ls', 'c', 't'].includes(key)) throw new Error('key');
+  const snap = await R.get(R.query(r('board'), R.orderByChild(key), R.limitToLast(10)));
+  const rows = [];
+  snap.forEach?.(c => { const v = c.val(); if (v && typeof v.n === 'string') rows.push({ uid: c.key, n: v.n, l: v.l, c: v.c, t: v.t, ls: v.ls }); });
+  if (!snap.forEach) for (const [k, v] of Object.entries(snap.val() || {})) rows.push({ uid: k, ...v });
+  return rows.sort((a, b) => (b[key] - a[key]) || (a.n < b.n ? -1 : 1));
+};
+
 NET.save = function (raw) {
   if (!NET.ready || locked || !raw.cls) return;
   const data = clean(raw);
   current = data;
+  publishBoard(data);
   const base = syncedData;
   const urgent = !base || itemKey(data) !== itemKey(base);
   const changed = !base || progressKey(data) !== progressKey(base) || Date.now() - lastFull > 60000;
