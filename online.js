@@ -355,7 +355,7 @@ async function claimSlot() {
 }
 
 async function joinServer() {
-  if (joining || locked) return;
+  if (joining || locked || NET.inDungeon) return;
   joining = true;
   try {
     await leaveServer();
@@ -379,7 +379,7 @@ async function joinServer() {
     };
     unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
       players.delete(s.key);
-      if (s.key === NET.user.uid && NET.online && !locked && !joining) setTimeout(() => joinServer().catch(e => console.warn(e)), 1000);
+      if (s.key === NET.user.uid && NET.online && !locked && !joining && !NET.inDungeon) setTimeout(() => joinServer().catch(e => console.warn(e)), 1000);
     })];
     NET.online = true;
     sendTimer = setInterval(() => {
@@ -407,7 +407,7 @@ function abandonServer() {
 
 async function leaveServer() {
   NET.online = false;
-  if (NET.user) await leaveLobby().catch(() => {});
+  if (NET.user && !keepLobby) await leaveLobby().catch(() => {});
   clearInterval(sendTimer); unsub.forEach(u => u()); unsub = []; players.clear();
   if (NET.serverId && slot) {
     const me = r(`players/${NET.serverId}/${NET.user.uid}`), s = r(`slots/${NET.serverId}/${slot}`);
@@ -430,7 +430,7 @@ function listenSocial() {
   R.onValue(r('.info/connected'), s => {
     if (!s.val()) { if (wasConnected) { wasOffline = true; NET.online = false; } return; }
     wasConnected = true;
-    if (wasOffline) { wasOffline = false; joinServer().catch(e => console.error(e)); }
+    if (wasOffline && !NET.inDungeon) { wasOffline = false; joinServer().catch(e => console.error(e)); }
   });
   watchLobby(NET.user.uid);
   // Globale Nachrichten des Besitzers: kommen bei jedem an, egal auf welchem Server
@@ -456,8 +456,11 @@ function watchLobby(owner) {
     if (first) { first = false; NET.seenGo = v.go ? v.go.id : null; }
     else if (v.go && v.go.id !== NET.seenGo) {
       NET.seenGo = v.go.id;
-      if (v.info && Date.now() - NET.goAt > 800) { NET.goAt = Date.now(); window.coopStart(v.go.i); }
+      if (v.info && Date.now() - NET.goAt > 800) { NET.goAt = Date.now(); window.coopStart(v.go.i, v.go.id); }
     }
+    if (v.mob && v.mob !== NET._mob && owner !== me) { NET._mob = v.mob; window.coopSnap(v.mob); }
+    if (owner === me && v.hits) for (const [u, str] of Object.entries(v.hits)) if (NET._hits[u] !== str) { NET._hits[u] = str; window.coopHits(u, str); }
+    if (owner !== me && v.ev && v.ev[me] && v.ev[me] !== NET._ev) { NET._ev = v.ev[me]; window.coopEvIn(v.ev[me]); }
     if (owner === me && v.info && Object.keys(seats).length && v.info.r && Object.values(seats).every(x => x.r) && !NET.goBusy) {
       NET.goBusy = true;
       const id = Date.now().toString(36);
@@ -490,7 +493,7 @@ NET.invite = async function (uid) {
   } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
 };
 
-NET.goAt = 0;
+NET.goAt = 0; NET._hits = {};
 // Auswahl des Leiters (alle sehen dasselbe Dungeon) und Bereit-Status
 NET.setSel = async function (sel) {
   if (NET.lobbyOwner || !NET.lobbyInfo) return;
@@ -507,6 +510,22 @@ NET.setReady = async function (v) {
   } catch (e) { console.warn(e); NET.noCoop = true; window.say('Bereit geht erst, wenn die neuen Firebase-Regeln veröffentlicht sind'); }
 };
 NET.clearReady = () => { if (NET.lobbyOwner) R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), false).catch(() => {}); else if (NET.lobbyInfo) R.update(r(`lobbies/${NET.user.uid}/info`), { r: false }).catch(() => {}); };
+// Dungeon-Server: Gegner-Zustand (Host), Treffer (Gäste), Ereignisse (Host an Gast)
+NET.coopSend = (kind, str, uid) => {
+  const owner = NET.lobbyOwner || NET.user.uid;
+  const path = kind === 'mob' ? `lobbies/${owner}/mob` : kind === 'hits' ? `lobbies/${owner}/hits/${NET.user.uid}` : `lobbies/${owner}/ev/${uid}`;
+  return R.set(r(path), str);
+};
+NET.coopClear = host => {
+  const owner = NET.lobbyOwner || NET.user.uid;
+  if (host) { R.remove(r(`lobbies/${owner}/mob`)).catch(() => {}); R.remove(r(`lobbies/${owner}/ev`)).catch(() => {}); }
+  else R.remove(r(`lobbies/${owner}/hits/${NET.user.uid}`)).catch(() => {});
+  NET._mob = NET._ev = null; NET._hits = {};
+};
+// Beim Dungeon verlässt man den Farm-Server und kommt nach dem Dungeon zurück
+let keepLobby = false;
+NET.toDungeon = async () => { NET.inDungeon = true; keepLobby = true; try { await leaveServer(); } finally { keepLobby = false; } };
+NET.toFarm = async () => { NET.inDungeon = false; keepLobby = true; try { await joinServer(); } catch (e) { console.warn(e); } finally { keepLobby = false; } };
 // Mitspieler im Dungeon: eigene Position ca. 6x pro Sekunde
 let ranIn = null;
 setInterval(() => {
@@ -516,9 +535,9 @@ setInterval(() => {
   if (inD) {
     const q = window.coopPos();
     if (ranIn !== owner) { ranIn = owner; R.onDisconnect(node).remove().catch(() => {}); }
-    R.set(node, { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w }).catch(() => {});
+    R.set(node, { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w, hp: q.hp, mx: q.mx }).catch(() => {});
   } else if (ranIn) { R.remove(r(`lobbies/${ranIn}/run/${NET.user.uid}`)).catch(() => {}); ranIn = null; }
-}, 160);
+}, 100);
 
 NET.decline = async function () {
   const p = NET.pending; if (!p) return; NET.pending = null;
