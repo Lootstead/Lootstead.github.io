@@ -1507,7 +1507,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),coopN=()=>NETS();
+const KK=Object.keys(KINDS),BUILD='1207b';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -1526,7 +1526,7 @@ function coopEv(t,a,b,c){
  for(const k in NET.seats){const u=NET.seats[k].u;(co.evq[u]=co.evq[u]||[]).push(ev);if(co.evq[u].length>8)co.evq[u].shift();co.ed=1}
 }
 function coopHurt(u,dmg,x,y){if(u.inv>0)return;u.inv=.8;if(!DG||!DG.coop)return;const co=DG.coop,ev=[++co.eseq,'d',Math.round(dmg),Math.round(x),Math.round(y)].join(',');(co.evq[u.uid]=co.evq[u.uid]||[]).push(ev);if(co.evq[u.uid].length>8)co.evq[u.uid].shift();co.ed=1}
-function coopFail(){if(!DG||!DG.coop)return;if(++DG.coop.fails>=3){DG.coop=null;say('Koop nicht möglich (Firebase-Regeln veraltet?) – du spielst allein weiter')}}
+function coopFail(e){if(!DG||!DG.coop)return;DG.coop.err=String(e&&(e.code||e.message)||'?').slice(0,40);if(++DG.coop.fails>=3){DG.coop=null;say('Koop nicht möglich (Firebase-Regeln veraltet?) – du spielst allein weiter')}}
 function coopPromote(msg){if(!DG||!DG.coop)return;DG.coop=null;say(msg)}
 function coopStep(dt){
  const c=DG.coop,n=NETS();if(!n||n.noCoop){DG.coop=null;return}
@@ -1538,8 +1538,8 @@ function coopStep(dt){
   if(c.ed&&(c.ed+=dt)>.06){c.ed=0;for(const u in c.evq)n.coopSend('ev',c.rid+'|'+c.evq[u].join(';'),u).catch(()=>{})}
  }else{
   if(c.t>2&&!n.lobbyOwner){coopPromote('Gruppe aufgelöst – du spielst allein weiter');return}
-  if(time-c.last>4){coopPromote('Keine Daten vom Gruppenleiter (Firebase-Regeln veraltet?) – du spielst allein weiter');return}
-  if(c.hdirty&&(c.hd+=dt)>=.08){c.hd=0;c.hdirty=0;n.coopSend('hits',c.rid+'|'+c.hq.map(h=>h.s).join(';')).catch(()=>coopFail());c.hq=c.hq.filter(h=>time-h.t<1.2)}
+  if(time-c.last>4){const m=n._mob,why=!m?'keine Daten':c.bad?'andere Runde':'Version';coopPromote('Gruppenleiter sendet nicht ('+why+', Build '+(m&&String(m).split(',')[5]||'alt')+' / ich '+BUILD+') – du spielst allein weiter');return}
+  if(c.hdirty&&(c.hd+=dt)>=.08){c.hd=0;c.hdirty=0;n.coopSend('hits',c.rid+'|'+c.hq.map(h=>h.s).join(';')).catch(e=>coopFail(e));c.hq=c.hq.filter(h=>time-h.t<1.2)}
  }
 }
 function coopWrite(){
@@ -1547,13 +1547,13 @@ function coopWrite(){
  for(const e of enemies){if(e.dead||!(e.dg||e.minion))continue;if(e.cid==null)e.cid=++DG.cid;
   en.push([e.cid,KK.indexOf(e.kind),Math.round(e.x),Math.round(e.y),Math.max(0,Math.round(e.hp)),Math.round(e.max),e.lvl,(e.elite?1:0)|(e.minion?2:0)|(e.hit>0?4:0)|(e.kind=='king'?8:0)].join(','))}
  for(const s of shots)if(!s.mine&&sh.length<60)sh.push([Math.round(s.x),Math.round(s.y),Math.round(s.vx),Math.round(s.vy),s.r,Math.round(s.t*10)].join(','));
- const str=[c.rid,DG.next,DG.fight?1:0,DG.wave,DG.done?1:0].join(',')+'|'+en.join(';')+'|'+sh.join(';');
- NET.coopSend('mob',str).then(()=>{c.fails=0}).catch(()=>coopFail());
+ const str=[c.rid,DG.next,DG.fight?1:0,DG.wave,DG.done?1:0,BUILD].join(',')+'|'+en.join(';')+'|'+sh.join(';');
+ NET.coopSend('mob',str).then(()=>{c.fails=0;c.sent=(c.sent||0)+1}).catch(e=>coopFail(e));
 }
 // Gäste: Zustand vom Host übernehmen
 window.coopSnap=str=>{
- const c=DG&&DG.coop;if(!c||c.host)return;const [h,es,ss]=String(str).split('|'),H=h.split(',');if(H[0]!==c.rid)return;
- c.last=time;const nx=+H[1],fight=H[2]=='1',w=+H[3],r=DG.rooms[nx]||DG.rooms[DG.rooms.length-1];
+ const c=DG&&DG.coop;if(!c||c.host)return;const [h,es,ss]=String(str).split('|'),H=h.split(',');if(H[0]!==c.rid){c.bad=H[0];return}
+ c.last=time;c.rx=(c.rx||0)+1;c.hb=H[5];const nx=+H[1],fight=H[2]=='1',w=+H[3],r=DG.rooms[nx]||DG.rooms[DG.rooms.length-1];
  if(DG.fight&&(!fight||nx!==DG.next)){dgGates(DG.rooms[DG.next],12);shots=shots.filter(q=>q.mine);king=null;if(H[4]!='1'){const o=DG.rooms[DG.next];say(o&&o.rest?'Rastplatz: voll geheilt!':'Raum frei! Weiter');jingle([523,784])}}
  if(fight&&(!DG.fight||nx!==DG.next)){dgGates(r,11);beep(110,.35,'sawtooth',.08,-40)}
  if(fight&&(!DG.fight||w!==DG.wave)&&r.foes.length>1)say('Welle '+(w+1)+'/'+r.foes.length);
@@ -1820,7 +1820,7 @@ function drawRemote(o){
 }
 function netHUD(){
  const n=NETS();if(!n)return;
- txt(DG&&DG.srv?'Dungeon-Server · '+party().length+'/4':(n.online?n.serverId.replace('farm-','Farm-Server ')+' · '+(n.others().length+1)+'/20':'Verbinde...')+'  |  '+n.status,12,148,11,'#fff','left',3);
+ txt(DG&&DG.srv?'Dungeon-Server · '+party().length+'/4'+(DG.coop?(DG.coop.host?' · Host · gesendet '+(DG.coop.sent||0)+(DG.coop.err?' · '+DG.coop.err:''):' · Gast · empfangen '+(DG.coop.rx||0)):' · solo'):(n.online?n.serverId.replace('farm-','Farm-Server ')+' · '+(n.others().length+1)+'/20':'Verbinde...')+'  |  '+n.status,12,148,11,'#fff','left',3);
 }
 function invitePopup(){
  const n=NETS();if(n&&n.pending&&Date.now()-n.pending.seenAt>60000)n.decline();if(!n||!n.pending||state!=='play'&&state!=='dungeon')return;

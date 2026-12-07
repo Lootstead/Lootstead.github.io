@@ -477,7 +477,7 @@ function watchLobby(owner) {
 NET.invite = async function (uid) {
   if (NET.lobbyOwner) return window.say('Nur der Gruppenleiter kann einladen');
   if (Date.now() - (NET.invitedAt[uid] || 0) < 10000) return;
-  NET.invitedAt[uid] = Date.now();
+  NET.invitedAt[uid] = Date.now(); NET.noCoop = false; // Regeln-Check wird bei jeder Einladung neu gemacht
   const P = window.P_(), me = NET.user.uid;
   try {
     const info = r(`lobbies/${me}/info`);
@@ -490,7 +490,7 @@ NET.invite = async function (uid) {
     await R.onDisconnect(inv).remove();
     await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
     // Regeln-Check: fehlen die neuen Firebase-Regeln, wird der Gruppenmodus vorher abgeschaltet statt mitten im Dungeon zu scheitern
-    R.set(r(`lobbies/${me}/mob`), 'p').catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: database.rules.json neu veröffentlichen'); });
+    R.set(r(`lobbies/${me}/mob`), 'p,0,0,0,0,' + window.BUILD).catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: database.rules.json neu veröffentlichen'); });
     window.say('Einladung gesendet');
   } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
 };
@@ -556,7 +556,7 @@ NET.accept = async function () {
       if ((await R.get(seat)).exists()) continue;
       try { await R.set(seat, { u: me, n: NET.name, l: P.lvl, c: P.cls }); } catch { continue; }
       await R.onDisconnect(seat).remove();
-      NET.lobbyOwner = p.from; NET.mySeat = k;
+      NET.lobbyOwner = p.from; NET.mySeat = k; NET.noCoop = false;
       R.set(r(`lobbies/${p.from}/hits/${me}`), 'p').catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: Koop-Dungeon nicht möglich'); });
       watchLobby(p.from);
       await R.remove(r(`invites/${me}/${p.from}`));
