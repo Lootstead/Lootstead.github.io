@@ -221,6 +221,28 @@ async function push() {
   } finally { busy = false; }
 }
 
+// Besitzer-Reparatur: Level/XP/Münzen dürfen hier ausnahmsweise sinken (Items bleiben geschützt); alle Sicherungen werden mit überschrieben
+NET.repair = async function (raw) {
+  if (!NET.isOwner?.() || !NET.ready || locked) throw new Error('nicht möglich');
+  const data = clean(raw), sum = checksum(data);
+  clearTimeout(timer); timer = null; due = Infinity;
+  while (busy) await new Promise(r => setTimeout(r, 100));
+  busy = true;
+  try {
+    const rev = await S.runTransaction(fs, async tx => {
+      const d = (await tx.get(userRef)).data();
+      if (d.sessionId !== sessionId) throw Object.assign(new Error('Sitzung'), { code: 'game/session' });
+      const rev = d.rev + 1;
+      tx.set(userRef, { schema: 1, rev, name: NET.name, sessionId, updatedAt: S.serverTimestamp(), data, checksum: sum });
+      return rev;
+    });
+    baseRev = rev; current = data; syncedData = data; dirty = false; lastFull = Date.now(); writeLocal();
+    const slots = [...Array(12).keys()].map(i => 'b' + i).concat([...Array(14).keys()].map(i => 'd' + i), ['conflict']);
+    await Promise.all(slots.map(sl => S.setDoc(S.doc(userRef, 'backups', sl), { rev, data, checksum: sum, createdAt: S.serverTimestamp() })));
+    NET.status = 'Gespeichert';
+  } finally { busy = false; }
+};
+
 function lock(msg) {
   if (locked) return;
   locked = true; NET.ready = false; NET.status = 'Gestoppt';
