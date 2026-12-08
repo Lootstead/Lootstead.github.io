@@ -357,7 +357,7 @@ addEventListener('beforeunload', e => { if (NET.ready) window.save(); if (dirty 
 
 /* ---------- Farm-Server ---------- */
 const players = new Map();
-let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, atkCount = 0, wasAtk = false, noSp = false;
+let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, atkCount = 0, wasAtk = false, noSp = false, noEm = false, noEmRun = false;
 const r = p => R.ref(db, p);
 
 function publicState() {
@@ -368,6 +368,8 @@ function publicState() {
   const sp = noSp ? 0 : window.castCode();
   const st = { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
     x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 17280 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
+  const em = noEm ? 0 : window.emoCode?.();
+  if (em) st.em = em; // letzte Chat-Blase: Zähler * 100 + Nummer
   if (sp) st.sp = sp; // letzte Fähigkeit: Zähler * 100 + Nummer (so sehen andere Spieler sie)
   return st;
 }
@@ -419,6 +421,7 @@ async function joinServer() {
       const v = { ...snap.val() }; v.x *= 8; v.y *= 8;
       const old = players.get(snap.key);
       if (old && v.sp && v.sp !== old.sp) window.remoteCast?.({ ...old, ...v }, v.sp);
+      if (old && v.em && v.em !== old.em) window.remoteEmote?.(snap.key, v.em);
       players.set(snap.key, { ...(old || { rx: v.x, ry: v.y, walk: 0, atk: 0, seen: v.a }), ...v, uid: snap.key });
     };
     unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
@@ -433,8 +436,11 @@ async function joinServer() {
         Object.assign(lastSent, diff);
         R.update(meRef, diff).catch(e => {
           console.warn(e);
-          // Alte Datenbank-Regeln kennen das Feld "sp" noch nicht: dann ohne Fähigkeiten weitersenden, Bewegung geht vor
-          if ('sp' in diff && !noSp) { noSp = true; delete diff.sp; delete lastSent.sp; if (Object.keys(diff).length) R.update(meRef, diff).catch(() => {}); }
+          // Alte Datenbank-Regeln kennen die Felder "sp" (Fähigkeiten) bzw. "em" (Chat-Blasen) noch nicht: dann ohne sie weitersenden, Bewegung geht vor
+          let retry = false;
+          if ('sp' in diff && !noSp) { noSp = true; delete diff.sp; delete lastSent.sp; retry = true; }
+          if ('em' in diff && !noEm) { noEm = true; delete diff.em; delete lastSent.em; retry = true; }
+          if (retry && Object.keys(diff).length) R.update(meRef, diff).catch(() => {});
         });
       }
     }, 150);
@@ -581,7 +587,9 @@ setInterval(() => {
   if (inD) {
     const q = window.coopPos();
     if (ranIn !== owner) { ranIn = owner; R.onDisconnect(node).remove().catch(() => {}); }
-    R.set(node, { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w, hp: q.hp, mx: q.mx }).catch(() => {});
+    const e = noEmRun ? 0 : window.emoRun?.() || 0, rec = { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w, hp: q.hp, mx: q.mx };
+    if (e) rec.e = e;
+    R.set(node, rec).catch(() => { if (e) noEmRun = true; });
   } else if (ranIn) { R.remove(r(`lobbies/${ranIn}/run/${NET.user.uid}`)).catch(() => {}); ranIn = null; }
 }, 100);
 
