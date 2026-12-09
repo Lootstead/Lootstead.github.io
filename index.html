@@ -59,13 +59,14 @@ function road(x,y,x2,y2){
 const VX=CX-12,VY=CY-11;
 const houses=[{x:VX+5,y:VY+5,c:'#e8584f'},{x:VX+16,y:VY+4,c:'#4f8de8'},{x:VX+20,y:VY+15,c:'#b564d9'}];
 const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',name:'Schmied Bruno',x:(VX+9)*T,y:(VY+15)*T},{id:'healer',name:'Heilerin Mimi',x:(VX+18)*T,y:(VY+9.5)*T},{id:'stable',name:'Stallmeisterin Rosa',x:(VX+6)*T,y:(VY+9.6)*T}];
+const POSTN=['Jäger Finn','Händlerin Lola','Wächter Otto','Kräuterfrau Hanna','Späher Pip','Fischerin Mara','Köhler Bert','Bäckerin Rike','Ritter Konrad','Mönch Tomu','Kartograf Ludo','Wirtin Greta','Imker Sven','Schäferin Lena','Zwerg Brox','Pilzsammler Ole'];
 const BD={x:CX+2,y:CY-4},BDC={x:(CX+3)*T,y:(CY-3.1)*T};
 const spawnPos=()=>({x:CX*T,y:CY*T});
 function setWorld(name){
  if(name===worldName)return;
  if(DG){dgCollect();DG=null;state='play'}
  worldName=name;worldSeed=2166136261;for(const c of 'lootstead-'+name)worldSeed=Math.imul(worldSeed^c.charCodeAt(0),16777619)|0;
- chests=[];bosses=[];deadUntil.clear();obj.fill(0);
+ chests=[];bosses=[];npcs.length=4;deadUntil.clear();obj.fill(0);
  // 1. Biome, Seen, Pflanzen
  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
   const k=id(x,y),b=biomeAt(x,y),B=BIOMES[b],village=Math.hypot(x-CX,y-CY)<22;biomes[k]=b;map[k]=B.ground;
@@ -99,11 +100,22 @@ function setWorld(name){
   bosses.push({n,x:x*T,y:y*T,b,name:BIOMES[b].boss[0],col:BIOMES[b].boss[1],until:0});
  }
  chests.forEach((c,i)=>c.i=name+':'+i);
- // 5. Monster-Plätze je Abschnitt (16 x 16 Tiles)
+ // Questgeber-Außenposten
+ for(let n=0;n<16;n++){
+  const a=n/16*TAU+hash(n,0,81)*.35,d=38+(n%4)*45+hash(n,1,81)*30;
+  for(let t=0;t<14;t++){
+   const x=clamp(Math.round(CX+Math.cos(a+t*.07)*(d+t*3)),12,MW-13),y=clamp(Math.round(CY+Math.sin(a+t*.07)*(d+t*3)),12,MH-13);
+   if(map[id(x,y)]==2||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<16)||chests.some(c=>Math.hypot(c.x/T-x,c.y/T-y)<6)||npcs.some(o=>o.po&&Math.hypot(o.x/T-x,o.y/T-y)<20))continue;
+   const b=biomes[id(x,y)];
+   for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){const k=id(x+dx,y+dy);if(map[k]==2||map[k]==10||map[k]==11)map[k]=BIOMES[b].ground;put(x+dx,y+dy,null,0)}
+   put(x-3,y-1,null,OID.tent);put(x+3,y,null,OID.fire);
+   npcs.push({id:'q'+n,name:POSTN[n],x:x*T+T/2,y:y*T+T/2,po:{i:n,b}});break}
+ }
+ // 6. Monster-Plätze je Abschnitt (16 x 16 Tiles)
  camps=[];
  for(let cy=0;cy<CN;cy++)for(let cx=0;cx<CN;cx++){const list=[];camps.push(list);
   for(let n=0;n<4;n++){const x=cx*CH+(hash(cx,cy,40+n)*CH|0),y=cy*CH+(hash(cx,cy,50+n)*CH|0);
-   if(!inW(x,y)||map[id(x,y)]==2||SOLID[obj[id(x,y)]]||Math.hypot(x-CX,y-CY)<26||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<11))continue;
+   if(!inW(x,y)||map[id(x,y)]==2||SOLID[obj[id(x,y)]]||Math.hypot(x-CX,y-CY)<26||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<11)||npcs.some(o=>o.po&&Math.hypot(o.x/T-x,o.y/T-y)<7))continue;
    const B=BIOMES[biomes[id(x,y)]],kind=B.mobs[hash(x,y,60)*B.mobs.length|0];list.push({sid:cx+','+cy+','+n,kind,x:x*T+T/2,y:y*T+T/2,col:B.tint?.[kind]})}
  }
  Object.assign(P,spawnPos());miniDirty=true;spawnAll();
@@ -125,12 +137,12 @@ function move(e,dx,dy){if(!blocked(e.x+dx,e.y,e.r))e.x+=dx;if(!blocked(e.x,e.y+d
 function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){s=Math.random().toString(36).slice(2,8);localStorage.setItem('lootstead-seed',s)}}catch(e){s='gast'}return'gast-'+s}
 
 /* ---------- Spielstand ---------- */
-const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,shards:0,won:false,
+const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
  cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','dun','emo'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -187,9 +199,21 @@ function interactNPC(n){
   if(P.quest==0)talk(n.name,'Willkommen in der Farmwelt! Besiege '+j.need+' '+j.text+'. Dafür gibt es '+j.coins+' Münzen.',[{label:'Annehmen',fn(){P.quest=1;P.count=0}},{label:'Später'}]);
   else if(P.quest==2)talk(n.name,'Gut gemacht! Hier ist deine Belohnung.',[{label:'Abholen',fn(){reward(j.coins,Math.round(needXP()*.12),P.pot<10?1:0);P.quest=0;P.count=0;P.job++}}]);
   else talk(n.name,j.text+': '+P.count+' / '+j.need+'. Monster lassen manchmal Waffen fallen!');
+ } else if(n.po){talkPost(n)
  } else if(n.id=='smith'){openSmith()
  } else talk(n.name,'Du siehst müde aus! Ich heile dich gratis. Ein Trank kostet '+(25+P.lvl*8)+' Münzen.',[{label:'Heilen',fn(){P.hp=P.max;jingle([440,554,659])}},{label:'Trank kaufen',fn(){const c=25+P.lvl*8;if(P.pot>=10)say('Maximal 10 Tränke');else if(P.coins>=c){P.coins-=c;P.pot++;say('+1 Trank')}else say('Zu wenig Münzen')}},{label:'Tschüss'}]);
 }
+const KT={slime:'Schleime',shroom:'Pilzlinge',wolf:'Wölfe',skull:'Schädel'},KC={slime:4,shroom:7,wolf:10,skull:13};
+const sqText=q=>'Besiege '+q.need+' '+(q.t=='a'?'Monster beliebiger Art':KT[q.kind]);
+function talkPost(n){
+ const q=P.sq,zl=Math.min(zoneLevel(n.x,n.y),P.lvl+6);
+ if(q&&q.d){talk(n.name,'Super, das ging schnell! Hier ist deine Belohnung.',[{label:'Abholen',fn(){reward(q.coins,q.xp,q.pot&&P.pot<10?1:0);P.sq=null;P.sqn=(P.sqn|0)+1;save()}}]);return}
+ if(q){talk(n.name,sqText(q)+': '+q.count+' / '+q.need+'. Du kannst mit jedem Questgeber abgeben.',[{label:'Okay'},{label:'Abbrechen',fn(){P.sq=null;save()}}]);return}
+ const mobs=[...new Set(BIOMES[n.po.b].mobs)],r=k=>hash(n.po.i,P.sqn|0,k),any=r(77)<.3,kind=mobs[r(78)*mobs.length|0],need=any?14+(r(79)*8|0):6+(r(79)*6|0)+Math.floor(zl/8);
+ const nq={t:any?'a':'k',kind,need,count:0,d:0,coins:Math.round(need*(any?8:KC[kind])*(1+zl*.35)),xp:Math.round(needXP()*(any?.1:.08)),pot:r(80)<.4?1:0};
+ talk(n.name,(['Hey du! Hier draußen ist es gefährlich.','Gut, dass du vorbeikommst!','Ein Abenteurer! Ich könnte Hilfe brauchen.','Die Gegend wird immer wilder.'][r(81)*4|0])+' '+sqText(nq)+'. Dafür gibt es '+nq.coins+' Münzen.',[{label:'Annehmen',fn(){P.sq=nq;save()}},{label:'Später'}]);
+}
+function sqKill(e){const q=P.sq;if(!q||q.d||e.minion)return;if(q.t=='a'||e.kind==q.kind){q.count++;if(q.count>=q.need){q.d=1;say('Nebenauftrag erfüllt! Zu einem Questgeber zurück');jingle([659,880,1175])}}}
 function gainXP(n){if(P.lvl>=MAXLVL)return;P.xp+=n;while(P.xp>=needXP()&&P.lvl<MAXLVL){P.xp-=needXP();P.lvl++;refreshStats();P.hp=P.max;say(P.lvl==10?'LEVEL 10! Zweiter Zauberplatz frei':'LEVEL '+P.lvl+'!');jingle([392,523,659,784,1047]);burst(P.x,P.y-20,'#ffe45c',30,220)}}
 const skillCd=()=>(CLASSES[P.cls]||CLASSES.warrior).cd*(P.lvl>=5?.75:1);
 
@@ -208,6 +232,7 @@ function kill(e){
  if(!(DG&&DG.coop)&&Math.random()<.18)drops.push({x:e.x,y:e.y,vx:0,vy:0,type:'heart',t:0});
  if(!(DG&&DG.coop))dropWeapon(e);
  if(P.quest==1&&job().kind==e.kind&&!e.minion)progress();
+ sqKill(e);
  if(e.kind=='king'){king=null;e.boss.until=Date.now()+120000;if(!DG&&e.boss.n!=null)chests.push({x:e.x,y:e.y+55,boss:1,temp:1,t:5,z:e.lvl,i:'boss:'+Date.now()});e.minion=true;enemies=enemies.filter(o=>o===e||!o.minion);shots=[];shake=1;say(e.name+' besiegt!');save()}
 }
 function dropWeapon(e){
@@ -1035,6 +1060,11 @@ function drawBody(e){
 }
 function drawNPC(n){
  if(n.id=='smith'){drawSmithNPC(n);return}
+ if(n.po){const i=n.po.i,b=Math.sin(time*2.5+n.x)*2;shadow(n.x,n.y+13,17);g.save();g.translate(n.x,n.y+b);
+  poly([[-16,14],[-10,-10],[10,-10],[16,14]],['#4f8de8','#e8584f','#4f9e5a','#d9a13f','#8a5fbf','#3fa8a8'][i%6]);ell(0,-22,15,14,['#ffd2a8','#e0b08a','#c58f64'][i%3]);eyes(0,-22,5,3);
+  if(i%4==0)poly([[-17,-30],[0,-54],[17,-30]],'#a9713f');else if(i%4==1)box(-14,-38,28,8,4,'#e8584f',1.5);else if(i%4==2)box(-15,-31,30,5,2,'#fff',1.5);else{g.beginPath();g.arc(0,-24,14,Math.PI,0);g.fillStyle='#8c93b5';g.fill();g.lineWidth=3;g.stroke()}
+  g.restore();txt(n.name,n.x,n.y+30,12);
+  if(!P.sq||P.sq.d)txt('!',n.x,n.y-62+Math.sin(time*5)*4,30,P.sq?'#8fff8f':'#ffd23f','center',6);return}
  const b=Math.sin(time*2.5+n.x)*2;shadow(n.x,n.y+13,17);g.save();g.translate(n.x,n.y+b);
  const body={elder:'#8a5fbf',smith:'#c96a3a',healer:'#ff8fb3',stable:'#4f9e5a'}[n.id];
  poly([[-16,14],[-10,-10],[10,-10],[16,14]],body);
@@ -1108,7 +1138,8 @@ function drawHUD(){
  const t=questTarget();
  // Quest
  const qs=P.quest==1?job().text+'  '+P.count+'/'+job().need:P.quest==2?'Belohnung bei Oma Eule abholen':'Farmwelt: Hol dir einen Auftrag bei Oma Eule';
- const ql=wrap(qs,Math.min(250,W-40),13);box(10,88,Math.min(270,W-20),14+ql.length*17,10,'rgba(43,29,46,.78)',0);ql.forEach((l,i)=>txt(l,20,103+i*17,13,'#ffe9a8','left',0));
+ const q2=P.sq?'Nebenauftrag: '+(P.sq.d?'Bei einem Questgeber abgeben':sqText(P.sq).replace('Besiege ','')+'  '+P.sq.count+'/'+P.sq.need):'';
+ const ql=[...wrap(qs,Math.min(250,W-40),13),...(q2?wrap(q2,Math.min(250,W-40),13):[])];box(10,88,Math.min(270,W-20),14+ql.length*17,10,'rgba(43,29,46,.78)',0);ql.forEach((l,i)=>txt(l,20,103+i*17,13,'#ffe9a8','left',0));
  if(t&&Math.hypot(t.x-P.x,t.y-P.y)>260){const a=Math.atan2(t.y-P.y,t.x-P.x),cx=P.x-cam.x,cy=P.y-cam.y;g.save();g.translate(cx+Math.cos(a)*68,cy+Math.sin(a)*68-10);g.rotate(a);poly([[14,0],[-7,-9],[-2,0],[-7,9]],'#ffd23f');g.restore()}
  }
  if(king&&king.aggro){const w=Math.min(420,W-40),x=(W-w)/2,y=touchUI?165:H-116;box(x,y,w,20,9,'#4a2f4f');box(x+2,y+2,Math.max(8,(w-4)*Math.max(0,king.hp/king.max)),16,7,'#b564d9',0);txt(king.name+'  Lv '+king.lvl,W/2+14,y-12,17);icon('crown',W/2-70,y-13,26)}
@@ -1156,7 +1187,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -1615,7 +1646,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1208a';window.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1209a';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -1979,6 +2010,7 @@ function drawMapArea(sx,sy,sw,sh,x,y,w,h,big){
  if(!big)for(const c of chests)if(inside(c)&&chestReady(c))dot(c,CH_T[chestTier(c)].dot,2.4);
  for(const b of bosses)if(big||inside(b))icon('crown',...pos(b),big?18:13);
  for(const n of big?[spawnPos()]:npcs)if(inside(n))dot(n,'#fff',big?5:2);
+ if(big)for(const n of npcs)if(n.po)dot(n,'#ffd23f',3);
  if(NETS())for(const o of NET.others())if(inside(o))dot(o,'#4aa8ff',2.6);
  const t=questTarget();if(t)dot(t,'#ffd23f',3.5+Math.sin(time*6));dot(P,'#ff3355',3.4);
 }
@@ -1991,10 +2023,12 @@ function drawBigMap(){
  btn(W/2-150,y+s+16,145,44,'Zum Dorf','#5fc46a',()=>{Object.assign(P,spawnPos());P.inv=2;state='play';streamT=0;burst(P.x,P.y,'#8ff6ff',30,250);save()});
  btn(W/2+5,y+s+16,145,44,'Schließen','#e8584f',()=>state='play');
 }
-let qt=null,qtT=0;
+let qt=null,qtT=0,qtK=null;
 function questTarget(){
- if(P.quest==2)return npcs[0];if(P.quest!=1)return null;
- if(time>qtT||qt?.kind!==job().kind){qtT=time+1;qt=null;let best=1e12;for(const l of camps)for(const c of l)if(c.kind===job().kind){const d=(c.x-P.x)**2+(c.y-P.y)**2;if(d<best){best=d;qt=c}}}
+ if(P.quest==2)return npcs[0];
+ if(P.sq?.d){let b=null,bd=1e12;for(const n of npcs)if(n.po){const d=dist(n,P);if(d<bd){bd=d;b=n}}return b}
+ const K=P.quest==1?job().kind:P.sq?P.sq.t=='a'?'any':P.sq.kind:null;if(!K)return null;
+ if(time>qtT||qtK!==K){qtT=time+1;qtK=K;qt=null;let best=1e12;for(const l of camps)for(const c of l)if(K=='any'||c.kind===K){const d=(c.x-P.x)**2+(c.y-P.y)**2;if(d<best){best=d;qt=c}}}
  return qt;
 }
 function render(){
