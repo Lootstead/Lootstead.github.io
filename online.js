@@ -137,14 +137,16 @@ function keepBest(d, s) {
   const o = JSON.parse(JSON.stringify(d));
   for (const k of Object.keys(s)) if (!(k in o)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
   for (const k of ['owned', 'mounts']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
-  for (const k of ['armor', 'spells', 'dup', 'stars']) if (s[k] && typeof s[k] === 'object') {
+  // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
+  for (const k of ['armor', 'spells', 'stars']) if (s[k] && typeof s[k] === 'object') {
     o[k] = { ...(o[k] || {}) };
     for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
   }
   for (const k of ['lvl', 'dun', 'sword', 'arm', 'pt']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
   if (!o.mount && s.mount) o.mount = s.mount;
-  if (o.gear && s.gear && !Object.values(o.gear).some(Boolean)) o.gear = { ...s.gear };
-  if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean)) o.slots = [...s.slots];
+  // Ausrüstung/Zauberplätze nur wiederherstellen, wenn der Stand praktisch leer ist (sonst würde bewusstes Ablegen rückgängig gemacht)
+  if (o.gear && s.gear && !Object.values(o.gear).some(Boolean) && !Object.keys(d.armor || {}).length) o.gear = { ...s.gear };
+  if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean) && !Object.keys(d.spells || {}).length) o.slots = [...s.slots];
   return o;
 }
 NET._sum = d => checksum(d);
