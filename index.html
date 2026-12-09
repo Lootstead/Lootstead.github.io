@@ -1347,7 +1347,7 @@ tpIn.addEventListener('input',()=>tpPage=0);
 function openTp(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}state='tp';joy=null;held=null;tpTab=0;tpPage=0;tpIn.value='';tpErr=''}
 function closeTp(){if(tpBusy)return;state='play'}
 async function tpRefresh(){
- if(tpLoad||!window.NET?.listPlayers){tpErr=window.NET?.listPlayers?'':'Nur online möglich';return}
+ if(tpLoad||!window.NET?.listPlayers){tpErr=window.NET?'Seite neu laden (Strg+F5), online.js ist veraltet':'Nur online möglich';return}
  tpLoad=true;tpErr='';try{tpList=(await NET.listPlayers()).sort((a,b)=>a.n.localeCompare(b.n,'de'))}catch(e){console.warn(e);tpErr='Laden fehlgeschlagen'}tpLoad=false;
 }
 async function tpToPlayer(pl){
@@ -2334,6 +2334,6 @@ function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script>
-<script type="module" src="online.js"></script>
+<script type="module" id="onl">import('./online.js?t='+Date.now()).catch(e=>console.error(e))</script>
 </body>
 </html>
