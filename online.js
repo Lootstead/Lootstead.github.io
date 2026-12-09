@@ -221,8 +221,17 @@ async function push() {
     });
     baseRev = newRev;
     // 3. Gegenprüfung: wirklich vom Server zurücklesen
-    const check = (await S.getDocFromServer(userRef)).data();
-    if (!check || check.rev < newRev || (check.rev === newRev && checksum(check.data) !== sum)) throw new Error('Prüfung fehlgeschlagen');
+    // Die Transaktion ist bereits fest gespeichert. Das Zurücklesen ist nur eine Zusatzprüfung: mehrere Versuche, bei Fehlschlag kein Dauer-Neuversuch (sonst hängt z. B. das Neuladen)
+    let ok = false, why = '';
+    for (let a = 0; a < 3 && !ok; a++) {
+      try {
+        const check = (await S.getDocFromServer(userRef)).data();
+        if (check && (check.rev > newRev || (check.rev === newRev && checksum(check.data) === sum))) ok = true;
+        else why = 'rev ' + (check && check.rev) + '/' + newRev + ', abweichende Felder: ' + (check && check.data ? Object.keys(merged).filter(k => stable(check.data[k]) !== stable(merged[k])).join(',') : '-');
+      } catch (err) { why = String(err.code || err.message); }
+      if (!ok) await new Promise(r => setTimeout(r, 700));
+    }
+    if (!ok) { console.warn('Gespeichert, aber Rücklesen nicht bestätigt:', why); NET.verifyInfo = why; }
     // Einmal pro Tag eine Tagessicherung (14 Tage rückwärts); nur ein Zusatz, ein Fehler hier stört das Speichern nicht
     const day = Math.floor(Date.now() / 864e5);
     if (lastDaily !== day) { lastDaily = day; S.setDoc(S.doc(userRef, 'backups', 'd' + (day % 14)), { rev: newRev, data: merged, checksum: sum, createdAt: S.serverTimestamp() }).catch(() => {}); }
@@ -338,7 +347,8 @@ async function loadAccount() {
 NET.lock = lock;
 // Admin-Testmodus beenden: erst den echten Stand fertig speichern, dann neu laden
 NET.reload = async function () {
-  for (let i = 0; i < 10 && dirty && !locked; i++) { await push(); await new Promise(r => setTimeout(r, 300)); }
+  const t0 = Date.now(); // höchstens ~5 s warten; der Stand liegt zusätzlich lokal und wird nach dem Neuladen nachgereicht
+  for (let i = 0; i < 3 && dirty && !locked && Date.now() - t0 < 5000; i++) { await Promise.race([push(), new Promise(r => setTimeout(r, 3500))]); await new Promise(r => setTimeout(r, 150)); }
   location.reload();
 };
 
