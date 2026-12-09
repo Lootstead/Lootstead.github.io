@@ -1387,20 +1387,33 @@ function adminTeleport(l){
 /* ---------- Teleport-Menü (nur Besitzer, zählt nicht als Test, Spielstand wird normal gespeichert) ---------- */
 const tpIn=document.createElement('input');
 tpIn.maxLength=20;tpIn.placeholder='Spieler suchen';tpIn.style.cssText='position:fixed;display:none;z-index:5;border:3px solid #2b1d2e;border-radius:10px;padding:0 10px;font:bold 15px "Trebuchet MS",system-ui,sans-serif;background:#fff;color:#2b1d2e;box-sizing:border-box;-webkit-user-select:text;user-select:text;touch-action:auto';document.body.appendChild(tpIn);
-let tpTab=0,tpList=[],tpLoad=false,tpErr='',tpPage=0,tpBusy=false;
+let tpTab=0,tpList=[],tpLoad=false,tpErr='',tpPage=0,tpBusy=false,tpMsg='Wechsle Server...',tpOk='';
 tpIn.addEventListener('input',()=>tpPage=0);
-function openTp(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}state='tp';joy=null;held=null;tpTab=0;tpPage=0;tpIn.value='';tpErr=''}
+function openTp(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}state='tp';joy=null;held=null;tpTab=0;tpPage=0;tpIn.value='';tpErr='';tpOk=''}
 function closeTp(){if(tpBusy)return;state='play'}
 async function tpRefresh(){
- if(tpLoad||!window.NET?.listPlayers){tpErr=window.NET?'Seite neu laden (Strg+F5), online.js ist veraltet':'Nur online möglich';return}
- tpLoad=true;tpErr='';try{tpList=(await NET.listPlayers()).sort((a,b)=>a.n.localeCompare(b.n,'de'))}catch(e){console.warn(e);tpErr='Laden fehlgeschlagen'}tpLoad=false;
+ const fn=tpTab==2?window.NET?.listAccounts:window.NET?.listPlayers;
+ if(tpLoad||!fn){tpErr=window.NET?'Seite neu laden (Strg+F5), online.js ist veraltet':'Nur online möglich';return}
+ tpLoad=true;tpErr='';tpList=[];try{tpList=(await fn.call(NET)).sort((a,b)=>a.n.localeCompare(b.n,'de'))}catch(e){console.warn(e);tpErr=tpTab==2?'Laden fehlgeschlagen (Firestore-Regeln veröffentlicht?)':'Laden fehlgeschlagen'}tpLoad=false;
+}
+// Spieler löschen: zwei Bestätigungen, dann alles entfernen und das Konto sperren
+function delAsk(p){
+ const back=()=>{state='tp'};
+ talk('Spieler löschen','Soll '+p.n+' (Lv '+p.l+') wirklich gelöscht werden?',[{label:'Weiter',fn(){talk('LETZTE WARNUNG','Spielstand, Sicherungen, Bestenliste und Server-Platz von '+p.n+' werden endgültig gelöscht und das Konto gesperrt. Das geht nicht rückgängig!',[{label:'Endgültig löschen',fn(){delDo(p)}},{label:'Abbrechen',fn:back}])}},{label:'Abbrechen',fn:back}]);
+}
+async function delDo(p){
+ state='tp';if(!isOwner()||tpBusy||!NET.deletePlayer)return;
+ tpBusy=true;tpMsg='Lösche '+p.n+'...';tpErr='';tpOk='';
+ try{const rep=await NET.deletePlayer(p.uid);console.log('Löschbericht',p.uid,rep.steps);if(rep.ok)tpOk=p.n+' wurde gelöscht und gesperrt';else tpErr='Nicht alles gelöscht: '+rep.steps.filter(x=>/FEHLER|PRÜF|nicht/.test(x)).join(', ')}
+ catch(e){console.warn(e);tpErr='Löschen fehlgeschlagen (Regeln veröffentlicht?)'}
+ tpBusy=false;tpRefresh();
 }
 async function tpToPlayer(pl){
  if(!isOwner()||tpBusy)return;
  if(DG){tpErr='Erst den Dungeon verlassen';return}
  tpBusy=true;tpErr='';
  try{
-  if(pl.sid!=NET.serverId){await NET.hop(pl.sid)}
+  tpMsg='Wechsle Server...';if(pl.sid!=NET.serverId){await NET.hop(pl.sid)}
   const o=NET.others().find(q=>q.uid==pl.uid)||pl;
   tpTo(o.x+46,o.y);say('Teleportiert zu '+pl.n);
  }catch(e){console.warn(e);tpErr=pl.sid!=NET.serverId?'Server nicht erreichbar oder voll':'Teleport fehlgeschlagen'}
@@ -1411,7 +1424,7 @@ function drawTp(){
  g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
  const w=Math.min(400,W-16),h=Math.min(640,H-16),x=(W-w)/2,y=(H-h)/2;
  box(x,y,w,h,18,'#fff6e0',4);txt('Teleport',x+16,y+26,20,INK,'left',0);btn(x+w-94,y+10,82,32,'Zurück','#e8584f',closeTp);
- const tw=(w-32)/2;['Orte','Spieler'].forEach((n,i)=>btn(x+12+i*(tw+8),y+52,tw,34,n,tpTab==i?'#ffc83d':'#c4bfd0',()=>{if(tpTab!=i){tpTab=i;tpPage=0;if(i==1){tpRefresh()}}}));
+ const tw=(w-40)/3;['Orte','Spieler','Löschen'].forEach((n,i)=>btn(x+12+i*(tw+8),y+52,tw,34,n,tpTab==i?(i==2?'#ff8f8f':'#ffc83d'):'#c4bfd0',()=>{if(tpTab!=i){tpTab=i;tpPage=0;tpErr='';tpOk='';tpList=[];if(i>0){tpRefresh()}}}));
  if(tpTab==0){
   const cw=(w-40)/3,bh=40;let k=0;
   txt('Zonen',x+16,y+108,13,'#6b4a7a','left',0);
@@ -1423,16 +1436,18 @@ function drawTp(){
   Object.assign(tpIn.style,{display:'block',left:(x+12)*S+'px',top:(y+96)*S+'px',width:(w-110)*S+'px',height:36*S+'px'});
   btn(x+w-92,y+96,80,36,tpLoad?'...':'Neu laden','#bfe6ff',tpRefresh);
   const q=tpIn.value.trim().toLowerCase(),list=tpList.filter(p=>!q||p.n.toLowerCase().includes(q)),rh=54,top=y+142,per=Math.max(1,Math.floor((h-142-60)/rh)),pages=Math.max(1,Math.ceil(list.length/per));tpPage=Math.min(tpPage,pages-1);
-  if(!list.length)txt(tpLoad?'Lade Spieler...':tpList.length?'Niemand gefunden':'Kein anderer Spieler online',x+w/2,top+40,15,'#8a8398','center',0);
+  if(!list.length)txt(tpLoad?'Lade Spieler...':tpList.length?'Niemand gefunden':tpTab==2?'Keine Konten gefunden':'Kein anderer Spieler online',x+w/2,top+40,15,'#8a8398','center',0);
   list.slice(tpPage*per,tpPage*per+per).forEach((p,i)=>{
+   if(tpTab==2){const by=top+i*rh;box(x+12,by,w-24,rh-6,12,'#fff0f0',2.5);buttons.push({x:x+12,y:by,w:w-24,h:rh-6,fn:()=>delAsk(p)});
+    txt(p.n,x+26,by+18,16,INK,'left',0);txt('Lv '+p.l+'  ·  '+p.c.toLocaleString('de')+' Münzen  ·  ...'+p.uid.slice(-5),x+26,by+37,12,'#6b4a7a','left',0);txt('Löschen',x+w-28,by+(rh-6)/2,13,'#c0303c','right',0);return}
    const by=top+i*rh,same=p.sid==NET.serverId;box(x+12,by,w-24,rh-6,12,same?'#e8f9e8':'#fff',2.5);buttons.push({x:x+12,y:by,w:w-24,h:rh-6,fn:()=>tpToPlayer(p)});
    txt(p.n,x+26,by+18,16,INK,'left',0);txt('Lv '+p.l+'  ·  Zone Lv '+zoneLevel(p.x,p.y)+'  ·  '+p.sid.replace('farm-','Server '),x+26,by+37,12,'#6b4a7a','left',0);
    txt(same?'hier':'>',x+w-28,by+(rh-6)/2,13,same?'#3f9a4a':'#8a8398','right',0)});
   const ny=y+h-48;btn(x+12,ny,56,36,'<','#bfe6ff',()=>tpPage=(tpPage+pages-1)%pages);btn(x+w-68,ny,56,36,'>','#bfe6ff',()=>tpPage=(tpPage+1)%pages);
   txt('Seite '+(tpPage+1)+' / '+pages+'  ·  '+list.length+' Spieler',x+w/2,ny+18,12,INK,'center',0);
  }
- if(tpErr)txt(tpErr,x+w/2,y+h-8,12,'#c0303c','center',0);
- if(tpBusy){g.fillStyle='rgba(22,14,40,.6)';g.fillRect(x,y,w,h);txt('Wechsle Server...',x+w/2,y+h/2,20,'#fff','center',4)}
+ if(tpErr)txt(tpErr,x+w/2,y+h-8,12,'#c0303c','center',0);else if(tpOk)txt(tpOk,x+w/2,y+h-8,12,'#2f8a3a','center',0);
+ if(tpBusy){g.fillStyle='rgba(22,14,40,.6)';g.fillRect(x,y,w,h);txt(tpMsg,x+w/2,y+h/2,20,'#fff','center',4)}
 }
 /* ---------- Globale Nachricht (nur Besitzer sendet, alle sehen sie) ---------- */
 const GM=[],GM_LIFE=8,gmIn=document.createElement('input');
@@ -1660,7 +1675,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1209c';window.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1209d';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();

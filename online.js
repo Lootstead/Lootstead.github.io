@@ -292,6 +292,9 @@ async function loadBackup() {
 async function loadAccount() {
   screen('<p>Lade deinen Spielstand...</p>');
   const uid = NET.user.uid;
+  // Gesperrte Konten (vom Besitzer gelöscht) kommen nicht ins Spiel
+  const ban = await S.getDocFromServer(S.doc(fs, 'banned', uid)).catch(() => null);
+  if (ban && ban.exists()) { NET.banned = true; return screen('<p class="err">Dieses Konto wurde gesperrt.</p>'); }
   userRef = S.doc(fs, 'users', uid);
   localKey = 'funkelhain-cloud-' + uid;
   let snap = await S.getDocFromServer(userRef);
@@ -657,5 +660,39 @@ async function leaveLobby() {
 }
 NET.leaveLobby = () => leaveLobby().catch(e => console.warn(e));
 
-for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
+// Besitzer: alle Konten auflisten
+NET.listAccounts = async function () {
+  if (!NET.isOwner?.() || !NET.user) throw new Error('owner');
+  const qs = await S.getDocs(S.collection(fs, 'users'));
+  return qs.docs.filter(d => d.id !== OWNER).map(d => { const v = d.data() || {}, g = v.data || {}; return { uid: d.id, n: String(v.name || '?'), l: g.lvl | 0, c: g.coins | 0 }; });
+};
+// Besitzer: Konto sperren und alle Daten löschen (Spielstand, Sicherungen, Bestenliste, Server-Plätze). Gibt einen Bericht zurück.
+NET.deletePlayer = async function (uid) {
+  if (!NET.isOwner?.() || !NET.user || typeof uid !== 'string' || !uid || uid === OWNER) throw new Error('nicht möglich');
+  const rep = { steps: [], ok: false };
+  // 1. Sperren zuerst: danach kann das Konto nichts mehr schreiben. Schlägt das fehl, wird nichts gelöscht.
+  await S.setDoc(S.doc(fs, 'banned', uid), { at: S.serverTimestamp() });
+  await R.set(r('banned/' + uid), true);
+  rep.steps.push('gesperrt');
+  const step = async (n, f) => { try { await f(); rep.steps.push(n); } catch (e) { rep.steps.push(n + ' FEHLER: ' + (e.code || e.message)); rep.fail = true; } };
+  const ref = S.doc(fs, 'users', uid);
+  const bk = [...Array(12).keys()].map(i => 'b' + i).concat([...Array(14).keys()].map(i => 'd' + i), ['conflict']);
+  await step('Sicherungen', () => Promise.all(bk.map(b => S.deleteDoc(S.doc(ref, 'backups', b)))));
+  await step('Spielstand', () => S.deleteDoc(ref));
+  await step('Bestenliste', () => R.remove(r('board/' + uid)));
+  await step('Server', () => Promise.all([...Array(50).keys()].map(async i => {
+    const id = 'farm-' + (i + 1), sn = (await R.get(r('slots/' + id))).val() || {};
+    await Promise.all(Object.entries(sn).filter(([, v]) => v === uid).map(([k]) => R.remove(r(`slots/${id}/${k}`))));
+    await R.remove(r(`players/${id}/${uid}`));
+  })));
+  await step('Gruppe', () => R.remove(r('lobbies/' + uid)));
+  // Gegenprüfung vom Server
+  try {
+    const gone = !(await S.getDocFromServer(ref)).exists() && !(await R.get(r('board/' + uid))).exists();
+    rep.steps.push(gone ? 'geprüft: weg' : 'PRÜFUNG FEHLGESCHLAGEN');
+    rep.ok = gone && !rep.fail;
+  } catch (e) { rep.steps.push('Prüfung nicht möglich'); }
+  return rep;
+};
+for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
 boot();
