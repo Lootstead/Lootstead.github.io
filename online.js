@@ -9,13 +9,15 @@ const SYNC_NORMAL = 15000, SYNC_URGENT = 800, BACKUP_EVERY = 300000;
 const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 // Spieler mit Verifiziert-Abzeichen: weitere User-UIDs hier ergänzen (Firebase -> Authentication -> Users)
 const VERIFIED = [OWNER];
-const NET = window.NET = {
+let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
+const NET = {
   user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
-  isOwner: () => NET.user?.uid === OWNER,
+  isOwner: () => authUid === OWNER,
   authState: 'connecting', // 'connecting' | 'out' | 'in' | 'unavailable' (Menü wartet darauf)
 };
+Object.defineProperty(window, 'NET', { value: NET, writable: false, configurable: false });
 
 /* ---------- Oberfläche ---------- */
 const css = document.createElement('style');
@@ -74,7 +76,7 @@ async function boot() {
     auth = A.getAuth(fb); fs = S.getFirestore(fb); db = R.getDatabase(fb);
   } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
-    if (user && !NET.user) { NET.user = user; NET.authState = 'in'; loadAccount().catch(loadFailed); }
+    if (user && !NET.user) { NET.user = user; authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
     else if (!user && NET.user) location.reload();
     else if (!user) { NET.authState = 'out'; NET.showLogin = loginScreen; } // Anmeldefenster erst über den Menüknopf
   });
@@ -655,4 +657,5 @@ async function leaveLobby() {
 }
 NET.leaveLobby = () => leaveLobby().catch(e => console.warn(e));
 
+for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
 boot();

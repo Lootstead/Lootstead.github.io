@@ -13,6 +13,7 @@ canvas{display:block;width:100%;height:100%}
 <body>
 <canvas id="c"></canvas>
 <script>
+(()=>{ // eigener Bereich: im Browser-Konsolenfenster sind Spielwerte und Admin-Funktionen nicht erreichbar
 "use strict";
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const T=48,MW=400,MH=400,INK='#2b1d2e',TAU=Math.PI*2;
@@ -1659,7 +1660,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1209b';window.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1209c';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2381,6 +2382,8 @@ function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
  catch(e){if(loopErr++<5)console.error(e);try{g.restore()}catch(_){}}
  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
+window.applyData=applyData;window.openDungeon=openDungeon;window.save=save;
+})();
 </script>
 <script type="module" id="onl">import('./online.js?t='+Date.now()).catch(e=>console.error(e))</script>
 </body>
