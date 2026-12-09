@@ -375,7 +375,7 @@ function publicState() {
 }
 
 // Voller Server zuerst: der mit den meisten Spielern, der noch Platz hat
-async function claimSlot() {
+async function claimSlot(want) {
   const all = (await R.get(r('slots'))).val() || {};
   const count = id => Object.keys(all[id] || {}).length;
   // Eigene Reste (anderes Gerät, abgestürzter Tab) zuerst freigeben
@@ -386,7 +386,7 @@ async function claimSlot() {
     delete slots[key];
   }
   const ids = Array.from({ length: MAX_SERVERS }, (_, i) => 'farm-' + (i + 1));
-  const order = ids.filter(id => count(id) < MAX_PLAYERS).sort((a, b) => count(b) - count(a));
+  const order = want ? [want] : ids.filter(id => count(id) < MAX_PLAYERS).sort((a, b) => count(b) - count(a));
   for (const id of order) {
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const key = 's' + i;
@@ -400,12 +400,12 @@ async function claimSlot() {
   throw new Error('Alle Server sind voll');
 }
 
-async function joinServer() {
+async function joinServer(want) {
   if (joining || locked || NET.inDungeon) return;
   joining = true;
   try {
     await leaveServer();
-    const found = await claimSlot();
+    const found = await claimSlot(want);
     NET.serverId = found.id; slot = found.key;
     window.setWorld(found.id); // gleiche Karte für alle auf diesem Server
     const slotRef = r(`slots/${found.id}/${slot}`), meRef = r(`players/${found.id}/${NET.user.uid}`);
@@ -467,6 +467,22 @@ async function leaveServer() {
 }
 
 NET.others = () => [...players.values()];
+
+// Nur Besitzer: alle Spieler auf allen Servern auflisten und zu ihnen wechseln
+NET.listPlayers = async function () {
+  if (!NET.isOwner?.() || !NET.user) throw new Error('owner');
+  const ids = Array.from({ length: MAX_SERVERS }, (_, i) => 'farm-' + (i + 1));
+  const res = await Promise.all(ids.map(id => R.get(r('players/' + id)).then(s => [id, s.val() || {}]).catch(() => [id, {}])));
+  const out = [];
+  for (const [id, v] of res) for (const [uid, p] of Object.entries(v)) if (uid !== NET.user.uid && p && p.n) out.push({ uid, n: p.n, l: p.l, sid: id, x: p.x * 8, y: p.y * 8 });
+  return out;
+};
+NET.hop = async function (sid) {
+  if (!NET.isOwner?.() || !NET.user || NET.inDungeon || joining || locked) throw new Error('busy');
+  if (sid === NET.serverId) return;
+  try { await joinServer(sid); } catch (e) { await joinServer().catch(() => {}); throw e; }
+  if (NET.serverId !== sid) throw new Error('busy');
+};
 
 /* ---------- Einladungen & Lobby ---------- */
 let lobbyUnsub = null;
