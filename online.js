@@ -11,7 +11,7 @@ const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 const VERIFIED = [OWNER];
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210b', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,

@@ -286,6 +286,7 @@ function skill(){
 function dodge(){if(P.dcd>0||P.riding)return;P.dcd=.9;P.dash=.18;P.inv=Math.max(P.inv,.35);beep(600,.1,'sine',.06,300)}
 function drink(){if(P.pcd>0)return;if(P.pot<=0){say('Keine Tränke');return}if(P.hp>=P.max){say('Du bist topfit');return}P.pot--;P.pcd=6;const v=Math.round(P.max*.45);P.hp=Math.min(P.max,P.hp+v);float(P.x,P.y-40,'+'+v,'#7dff8a');jingle([500,750])}
 function nearThing(){
+ if(DG&&DG.done&&!DG.result){const q=dgPortalPos();if(dist(q,P)<95)return{label:'Dungeon verlassen',fn:dgWin,o:q}}
  for(const n of npcs)if(dist(n,P)<70)return{label:'Reden',fn:()=>interactNPC(n),o:n};
  if(dist(BDC,P)<100)return{label:'Bestenliste',fn:openBoard,o:BDC};
  for(const c of chests)if(chestReady(c)&&dist(c,P)<62){const q=CH_T[chestTier(c)];return P.lvl<q.lvl?{label:q.n+': Level '+q.lvl+' nötig',o:c,fn:()=>say(q.n+' braucht Level '+q.lvl)}:{label:q.n+' öffnen',o:c,fn:()=>openChest(c)}}
@@ -1675,7 +1676,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1209d';window.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210b';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -1726,7 +1727,7 @@ window.coopSnap=str=>{
  if(DG.fight&&(!fight||nx!==DG.next)){dgGates(DG.rooms[DG.next],12);shots=shots.filter(q=>q.mine);king=null;if(H[4]!='1'){const o=DG.rooms[DG.next];say(o&&o.rest?'Rastplatz: voll geheilt!':'Raum frei! Weiter');jingle([523,784])}}
  if(fight&&(!DG.fight||nx!==DG.next)){dgGates(r,11);beep(110,.35,'sawtooth',.08,-40)}
  if(fight&&(!DG.fight||w!==DG.wave)&&r.foes.length>1)say('Welle '+(w+1)+'/'+r.foes.length);
- DG.next=nx;DG.fight=fight;DG.wave=w;if(H[4]=='1'&&!DG.done){DG.done=1.4;say('Dungeon geschafft!')}
+ DG.next=nx;DG.fight=fight;DG.wave=w;if(H[4]=='1'&&!DG.done){DG.done=1;say('Dungeon geschafft! Geh ins Portal zum Verlassen')}
  const sn=++c.n2,by=new Map();for(const e of enemies)if(e.cid!=null)by.set(e.cid,e);
  for(const [id,t] of c.deadIds)if(t<time)c.deadIds.delete(id);
  for(const row of es?es.split(';'):[]){
@@ -1764,7 +1765,7 @@ window.coopEvIn=str=>{
   if(t=='d')hurtPlayer(+a,+b,+cc);else if(t=='r'&&state=='play'&&P.hp>0)P.hp=Math.min(P.max,P.hp+Math.round(P.max*(+a)/100));else if(t=='v')P.inv=Math.max(P.inv,1);else if(t=='t'){P.x=+a;P.y=+b;P.inv=Math.max(P.inv,1.5)}}
 };
 
-function dgAskLeave(){if(DG.ask>time)dgLeave();else{DG.ask=time+3;say('Nochmal tippen zum Verlassen')}}
+function dgAskLeave(){if(DG.done&&!DG.result){dgWin();return}if(DG.ask>time)dgLeave();else{DG.ask=time+3;say('Nochmal tippen zum Verlassen')}}
 const dgGates=(r,v)=>{for(const t of r.doors)map[t]=v};
 function dgSpawn(list){
  const k=DG.F.mult;
@@ -1776,7 +1777,7 @@ function dgSpawn(list){
 const spikeOn=(x,y)=>(time+x*.13+y*.17)%3<1;
 function dgTick(dt){
  const r=DG.rooms[DG.next],guest=DG.coop&&!DG.coop.host;
- if(DG.done){if((DG.done-=dt)<=0&&!DG.result)dgWin();return}
+ if(DG.done)return; // Portal-Phase: bis zum Verlassen bleibt Zeit zum Einsammeln
  if(state=='play'){const tx=P.x/T|0,ty=P.y/T|0;if(map[id(tx,ty)]==13&&spikeOn(tx,ty)&&P.inv<=0&&P.dash<=0)hurtPlayer(Math.round(KINDS.slime.dmg*dmgMult(DG.lvl)*DG.F.mult*2.2),P.x,P.y-20)}
  if(guest)return;
  if(!DG.fight){
@@ -1791,8 +1792,14 @@ function dgTick(dt){
  }else if(!enemies.some(e=>!e.dead)){
   if(r.foes[DG.wave+1]){dgSpawn(r.foes[++DG.wave]);say('Welle '+(DG.wave+1)+'/'+r.foes.length);return}
   DG.fight=false;dgGates(r,12);shots=[];king=null;if(state=='play')P.hp=r.rest?P.max:Math.min(P.max,P.hp+Math.round(P.max*.15));coopEv('r',r.rest?100:15,0,0);
-  if(++DG.next>DG.count){DG.done=1.4;say('Dungeon geschafft!')}else{say(r.rest?'Rastplatz: voll geheilt!':'Raum frei! Weiter');jingle([523,784])}
+  if(++DG.next>DG.count){DG.done=1;say('Dungeon geschafft! Geh ins Portal zum Verlassen');jingle([523,659,784,1047])}else{say(r.rest?'Rastplatz: voll geheilt!':'Raum frei! Weiter');jingle([523,784])}
  }
+}
+const dgPortalPos=()=>{const r=DG.rooms[DG.count]||DG.rooms[DG.rooms.length-1];return{x:(r.cx+.5)*T,y:(r.cy-Math.max(0,r.hh-1)+.5)*T}};
+function drawDgPortal(){
+ const q=dgPortalPos(),p=Math.sin(time*3);g.globalAlpha=.35+p*.08;ell(q.x,q.y+10,46+p*3,20+p*2,'#b564d9',0);g.globalAlpha=1;ell(q.x,q.y+10,34,14,'#2b1d2e',3);
+ for(let i=0;i<7;i++){const a=time*3+i*.9,r=14+i*4;ell(q.x+Math.cos(a)*r,q.y-6+Math.sin(a)*r*.45,3,3,i%2?'#bfe6ff':'#ffd23f',0)}
+ icon('portal',q.x,q.y-22+p*3,58);txt('Ausgang',q.x,q.y+44,13,'#fff','center',3);
 }
 function dgWin(){
  if(!DG||DG.result)return;DG.done=0;
@@ -1822,9 +1829,9 @@ function dgHUD(){
  const mw=Math.min(150,W-232),x=W-mw-10,n=DG.count;box(x,12,mw,50,12,'rgba(43,29,46,.82)',0);
  txt('Räume',x+mw/2,25,12,'#ffe9a8');
  for(let k=1;k<=n;k++){const cx=x+mw/2+(k-(n+1)/2)*Math.min(20,(mw-14)/n);ell(cx,45,6,6,k<DG.next?'#8fe27a':k==DG.next?'#ffd23f':'#5d4a70',2);if(k==n&&DG.boss)icon('crown',cx,32+13,13)}
- const r=DG.rooms[Math.min(DG.next,DG.count)],left=enemies.filter(e=>!e.dead).length,lines=[DG.name+'  ·  Lv '+DG.lvl,DG.done?'Geschafft!':DG.fight?'Gegner übrig: '+left+(r.foes.length>1?'  ·  Welle '+(DG.wave+1)+'/'+r.foes.length:''):'Geh in den nächsten Raum'];
+ const r=DG.rooms[Math.min(DG.next,DG.count)],left=enemies.filter(e=>!e.dead).length,lines=[DG.name+'  ·  Lv '+DG.lvl,DG.done?'Geschafft! Geh zum Portal':DG.fight?'Gegner übrig: '+left+(r.foes.length>1?'  ·  Welle '+(DG.wave+1)+'/'+r.foes.length:''):'Geh in den nächsten Raum'];
  box(10,88,Math.min(270,W-20),48,10,'rgba(43,29,46,.78)',0);lines.forEach((l,k)=>txt(l,20,103+k*18,13,k?'#fff':'#ffe9a8','left',0));
- if(!DG.fight&&DG.next<=DG.count){const tx=(r.cx+.5)*T,ty=(r.cy+.5)*T,a=Math.atan2(ty-P.y,tx-P.x);g.save();g.translate(P.x-cam.x+Math.cos(a)*68,P.y-cam.y+Math.sin(a)*68-10);g.rotate(a);poly([[14,0],[-7,-9],[-2,0],[-7,9]],'#ffd23f');g.restore()}
+ if(DG.done||(!DG.fight&&DG.next<=DG.count)){const pp=DG.done?dgPortalPos():null,tx=pp?pp.x:(r.cx+.5)*T,ty=pp?pp.y:(r.cy+.5)*T,a=Math.atan2(ty-P.y,tx-P.x);g.save();g.translate(P.x-cam.x+Math.cos(a)*68,P.y-cam.y+Math.sin(a)*68-10);g.rotate(a);poly([[14,0],[-7,-9],[-2,0],[-7,9]],'#ffd23f');g.restore()}
 }
 function drawDgEnd(){
  const r=DG.result,next=r.win&&DG.i+1<DGN;
@@ -1935,7 +1942,7 @@ function applyData(o){
 window.restoreItems=d=>{
  if(testMode||!P.cls)return;
  for(const k of ['owned','mounts'])if(Array.isArray(d[k]))P[k]=[...new Set([...P[k],...d[k]])];
- for(const k of ['armor','spells','dup','stars'])if(d[k])for(const [id,v] of Object.entries(d[k]))if(typeof v=='number')P[k][id]=Math.max(P[k][id]||0,v);
+ for(const k of ['armor','spells','stars'])if(d[k])for(const [id,v] of Object.entries(d[k]))if(typeof v=='number')P[k][id]=Math.max(P[k][id]||0,v); // 'dup' nie: Doppelte werden verbraucht (Verschmelzen/Verkaufen)
  P.dun=Math.max(P.dun||0,d.dun||0);P.sword=Math.max(P.sword,d.sword||0);P.arm=Math.max(P.arm||0,d.arm||0);
  if(!P.mount&&d.mount)P.mount=d.mount;if(!Object.values(P.gear).some(Boolean)&&d.gear)P.gear={...d.gear};if(!P.slots.some(Boolean)&&d.slots)P.slots=[...d.slots];
  refreshStats();
@@ -1995,7 +2002,7 @@ function drawRemote(o){
 }
 function netHUD(){
  const n=NETS();if(!n)return;
- txt(DG&&DG.srv?'Dungeon-Server · '+party().length+'/4'+(DG.coop?(DG.coop.host?' · Host · gesendet '+(DG.coop.sent||0)+(DG.coop.err?' · '+DG.coop.err:''):' · Gast · empfangen '+(DG.coop.rx||0)):' · solo'):(n.online?n.serverId.replace('farm-','Farm-Server ')+' · '+(n.others().length+1)+'/20':'Verbinde...')+'  |  '+n.status,12,148,11,'#fff','left',3);
+ txt(DG&&DG.srv?'Dungeon-Server · '+party().length+'/4'+(DG.coop?(DG.coop.host?' · Host · gesendet '+(DG.coop.sent||0)+(DG.coop.err?' · '+DG.coop.err:''):' · Gast · empfangen '+(DG.coop.rx||0)):' · solo'):(n.online?n.serverId.replace('farm-','Farm-Server ')+' · '+(n.others().length+1)+'/20':'Verbinde...')+'  |  '+n.status+'  |  v'+(n.ver||'alt'),12,148,11,'#fff','left',3);
 }
 function invitePopup(){
  const n=NETS();if(n&&n.pending&&Date.now()-n.pending.seenAt>60000)n.decline();if(!n||!n.pending||state!=='play'&&state!=='dungeon')return;
@@ -2071,6 +2078,7 @@ function render(){
  for(let ty=Math.max(0,Math.floor(cam.y/T)-1);ty<Math.min(MH,(cam.y+H)/T+3);ty++)for(let tx=Math.max(0,Math.floor(cam.x/T)-1);tx<Math.min(MW,(cam.x+W)/T+2);tx++){const o=obj[id(tx,ty)];if(!o||o==OID.house||o==OID.board)continue;const h=hash(tx,ty,70),d={type:OBJ[o],x:tx*T+T/2,y:ty*T+T/2,s:DG?1:.85+h*.3,p:h*TAU};list.push([d.y,()=>drawDeco(d)])}
  for(const h of houses)list.push([(h.y+3)*T-20,()=>drawHouse(h)]);
  if(vis(BDC))list.push([(BD.y+1)*T,drawBoard]);
+ if(DG&&DG.done&&!DG.result){const q=dgPortalPos();list.push([q.y,drawDgPortal])}
  for(const n of npcs)if(vis(n))list.push([n.y,()=>drawNPC(n)]);
  for(const c of chests)if(vis(c))list.push([c.y,()=>drawChest(c)]);
  for(const e of enemies)if(!e.dead&&vis(e))list.push([e.y,()=>drawEnemy(e)]);
