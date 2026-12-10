@@ -11,7 +11,7 @@ const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 const VERIFIED = [OWNER];
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210e', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -52,6 +52,7 @@ const ERRORS = {
   'auth/unauthorized-domain': 'Diese Domain ist in Firebase noch nicht freigegeben.',
   'auth/operation-not-allowed': 'Diese Anmeldeart ist in Firebase nicht aktiviert.',
   'auth/network-request-failed': 'Keine Internetverbindung.',
+  'game/timeout': 'Die Verbindung ist zu langsam oder wird blockiert (Adblocker?). Bitte erneut versuchen.',
 };
 const nice = e => ERRORS[e.code] || ('Fehler: ' + (e.code || e.message));
 
@@ -66,14 +67,18 @@ function unavailable(msg) {
 
 /* ---------- Start ---------- */
 let A, S, R, auth, fs, db;
+// Netzwerkaufrufe dürfen nie ewig hängen (schlechter Ping, Adblock, Funkloch): nach ms Fehler 'game/timeout'
+const tmo = (p, ms) => { let t; return Promise.race([Promise.resolve(p), new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('Zeitüberschreitung, Verbindung zu langsam'), { code: 'game/timeout' })), ms); })]).finally(() => clearTimeout(t)); };
+// mehrmals versuchen, bei jedem Versuch mit Zeitlimit
+async function retry(fn, tries = 3, ms = 10000) { let last; for (let i = 0; i < tries; i++) { try { return await tmo(fn(), ms); } catch (e) { last = e; if (e.code === 'permission-denied') throw e; await new Promise(r => setTimeout(r, 500)); } } throw last; }
 async function boot() {
   if (firebaseConfig.apiKey.startsWith('HIER')) return unavailable('Online ist noch nicht eingerichtet (firebase-config.js).');
   hide();
   try {
-    const [app, a, s, r] = await Promise.all(['app', 'auth', 'firestore', 'database'].map(n => import(`${V}firebase-${n}.js`)));
+    const [app, a, s, r] = await tmo(Promise.all(['app', 'auth', 'firestore', 'database'].map(n => import(`${V}firebase-${n}.js`))), 20000);
     A = a; S = s; R = r;
     const fb = app.initializeApp(firebaseConfig);
-    auth = A.getAuth(fb); fs = S.getFirestore(fb); db = R.getDatabase(fb);
+    auth = A.getAuth(fb); fs = S.initializeFirestore(fb, { experimentalAutoDetectLongPolling: true }); // weicht bei blockierter/instabiler Verbindung automatisch auf Long-Polling aus db = R.getDatabase(fb);
   } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
     if (user && !NET.user) { NET.user = user; authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
@@ -208,10 +213,12 @@ async function push() {
   clearTimeout(timer); timer = null; due = Infinity;
   if (busy || locked || !dirty || !current) { if (busy && dirty) schedule(1000); return; }
   busy = true; NET.status = 'Speichert...';
+  let abandoned = false;
   const data = current, backupDue = Date.now() - lastBackup > BACKUP_EVERY;
   let merged = data, sum = checksum(data);
   try {
-    const newRev = await S.runTransaction(fs, async tx => {
+    const newRev = await tmo(S.runTransaction(fs, async tx => {
+      if (abandoned) throw Object.assign(new Error('abgebrochen'), { code: 'game/timeout' });
       const snap = await tx.get(userRef), d = snap.data();
       if (d.sessionId !== sessionId) throw Object.assign(new Error('Sitzung'), { code: 'game/session' });
       // Nur die aktive Sitzung speichert. Eine höhere Revision ist hier ein eigener, unbestätigter Schreibvorgang.
@@ -222,14 +229,14 @@ async function push() {
       tx.set(userRef, { schema: 1, rev, name: NET.name, sessionId, updatedAt: S.serverTimestamp(), data: merged, checksum: sum });
       if (backupDue) tx.set(S.doc(userRef, 'backups', 'b' + (Math.floor(Date.now() / BACKUP_EVERY) % 12)), { rev, data: merged, checksum: sum, createdAt: S.serverTimestamp() });
       return rev;
-    });
+    }), 25000).catch(e => { abandoned = true; throw e; });
     baseRev = newRev;
     // 3. Gegenprüfung: wirklich vom Server zurücklesen
     // Die Transaktion ist bereits fest gespeichert. Das Zurücklesen ist nur eine Zusatzprüfung: mehrere Versuche, bei Fehlschlag kein Dauer-Neuversuch (sonst hängt z. B. das Neuladen)
     let ok = false, why = '';
     for (let a = 0; a < 3 && !ok; a++) {
       try {
-        const check = (await S.getDocFromServer(userRef)).data();
+        const check = (await tmo(S.getDocFromServer(userRef), 8000)).data();
         if (check && (check.rev > newRev || (check.rev === newRev && checksum(check.data) === sum))) ok = true;
         else why = 'rev ' + (check && check.rev) + '/' + newRev + ', abweichende Felder: ' + (check && check.data ? Object.keys(merged).filter(k => stable(check.data[k]) !== stable(merged[k])).join(',') : '-');
       } catch (err) { why = String(err.code || err.message); }
@@ -295,26 +302,26 @@ async function loadAccount() {
   screen('<p>Lade deinen Spielstand...</p>');
   const uid = NET.user.uid;
   // Gesperrte Konten (vom Besitzer gelöscht) kommen nicht ins Spiel
-  const ban = await S.getDocFromServer(S.doc(fs, 'banned', uid)).catch(() => null);
+  const ban = await tmo(S.getDocFromServer(S.doc(fs, 'banned', uid)), 10000).catch(() => null);
   if (ban && ban.exists()) { NET.banned = true; return screen('<p class="err">Dieses Konto wurde gesperrt.</p>'); }
   userRef = S.doc(fs, 'users', uid);
   localKey = 'funkelhain-cloud-' + uid;
-  let snap = await S.getDocFromServer(userRef);
+  let snap = await retry(() => S.getDocFromServer(userRef));
   const previousSession = snap.exists() ? snap.data().sessionId : null;
   if (!snap.exists()) {
     const name = await askName((NET.user.displayName || '').split(' ')[0].slice(0, 16));
-    await S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() });
+    await retry(() => S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() }), 3, 15000);
+    snap = await retry(() => S.getDocFromServer(userRef));
   } else {
     // Sitzung übernehmen: das alte Gerät darf ab jetzt nicht mehr speichern
-    await S.updateDoc(userRef, { sessionId, updatedAt: S.serverTimestamp() });
+    await retry(() => S.updateDoc(userRef, { sessionId, updatedAt: S.serverTimestamp() }), 3, 15000);
   }
-  snap = await S.getDocFromServer(userRef);
-  const cloud = snap.data(), local = readLocal();
+  const cloud = { ...snap.data(), sessionId }, local = readLocal(); // Sitzungs-ID kennen wir selbst: kein zweiter Server-Weg nötig
   NET.name = cloud.name; baseRev = cloud.rev;
 
   let data = cloud.data || null, repaired = false;
   if (data && checksum(data) !== cloud.checksum) {
-    const b = await loadBackup();
+    const b = await tmo(loadBackup(), 15000);
     if (!b) throw new Error('Spielstand beschädigt, keine Sicherung gefunden');
     data = b.data; repaired = true;
   }
@@ -322,7 +329,7 @@ async function loadAccount() {
     // lokal ist neuer: gleiche Revision, oder die Cloud wurde zuletzt von genau diesem Browser geschrieben
     if (local.rev === cloud.rev || (local.rev < cloud.rev && local.sid === previousSession)) { data = local.data; repaired = true; }
     else if (local.rev < cloud.rev) { // Konflikt: Cloud gewinnt, lokale Kopie aufheben
-      await S.setDoc(S.doc(userRef, 'backups', 'conflict'), { rev: local.rev, data: local.data, checksum: local.checksum, createdAt: S.serverTimestamp() });
+      await tmo(S.setDoc(S.doc(userRef, 'backups', 'conflict'), { rev: local.rev, data: local.data, checksum: local.checksum, createdAt: S.serverTimestamp() }), 10000);
     }
   }
   if (!data) { // neues Konto: vorhandenen Gaststand übernehmen
@@ -332,7 +339,7 @@ async function loadAccount() {
   // Verlorene Gegenstände aus Sicherungen und lokaler Kopie zurückholen
   let healed = false;
   if (data) try {
-    const bs = (await S.getDocs(S.collection(userRef, 'backups'))).docs.map(x => x.data()).filter(b => b.data && checksum(b.data) === b.checksum);
+    const bs = (await tmo(S.getDocs(S.collection(userRef, 'backups')), 8000)).docs.map(x => x.data()).filter(b => b.data && checksum(b.data) === b.checksum);
     let h = data;
     for (const src of [...bs.map(b => b.data), ...(local ? [local.data] : [])]) h = keepBest(h, src);
     if (itemKey(h) !== itemKey(data)) { data = h; repaired = healed = true; }
