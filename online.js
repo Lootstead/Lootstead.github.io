@@ -9,9 +9,10 @@ const SYNC_NORMAL = 15000, SYNC_URGENT = 800, BACKUP_EVERY = 300000;
 const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 // Spieler mit Verifiziert-Abzeichen: weitere User-UIDs hier ergänzen (Firebase -> Authentication -> Users)
 const VERIFIED = [OWNER];
+const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210e', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210f', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -161,7 +162,7 @@ let userRef, localKey, baseRev = 0, current = null, syncedData = null, dirty = f
   timer = null, due = Infinity, fails = 0, locked = false, lastBackup = 0, lastFull = 0, lastDaily = -1;
 
 function writeLocal() {
-  if (window.staleTab?.()) return; // ein neuerer Tab besitzt die lokale Sicherung
+  if (G.staleTab?.()) return; // ein neuerer Tab besitzt die lokale Sicherung
   try { localStorage.setItem(localKey, JSON.stringify({ sid: sessionId, rev: baseRev, dirty, data: current, checksum: checksum(current) })); }
   catch (e) { console.warn('Lokale Sicherung fehlgeschlagen', e); }
 }
@@ -247,7 +248,7 @@ async function push() {
     const day = Math.floor(Date.now() / 864e5);
     if (lastDaily !== day) { lastDaily = day; S.setDoc(S.doc(userRef, 'backups', 'd' + (day % 14)), { rev: newRev, data: merged, checksum: sum, createdAt: S.serverTimestamp() }).catch(() => {}); }
     // Fehlendes wurde aus dem alten Stand ergänzt: auch im laufenden Spiel zurückgeben
-    if (itemKey(merged) !== itemKey(data)) { window.restoreItems?.(merged); if (current === data) current = merged; }
+    if (itemKey(merged) !== itemKey(data)) { G.restoreItems?.(merged); if (current === data) current = merged; }
     syncedData = merged; lastFull = Date.now(); fails = 0; if (backupDue) lastBackup = Date.now();
     dirty = current !== data && current !== merged && progressKey(current) !== progressKey(merged);
     writeLocal();
@@ -344,9 +345,9 @@ async function loadAccount() {
     for (const src of [...bs.map(b => b.data), ...(local ? [local.data] : [])]) h = keepBest(h, src);
     if (itemKey(h) !== itemKey(data)) { data = h; repaired = healed = true; }
   } catch (e) { console.warn('Sicherungsabgleich:', e); }
-  if (locked || window.staleTab?.()) return lock('Das Spiel läuft jetzt in einem anderen Tab.');
-  window.applyData(data);
-  if (healed) setTimeout(() => window.say('Verlorene Gegenstände wiederhergestellt'), 1500);
+  if (locked || G.staleTab?.()) return lock('Das Spiel läuft jetzt in einem anderen Tab.');
+  G.applyData(data);
+  if (healed) setTimeout(() => G.say('Verlorene Gegenstände wiederhergestellt'), 1500);
   current = data; syncedData = repaired ? null : data; dirty = repaired;
   lastFull = Date.now(); NET.ready = true; NET.status = 'Gespeichert';
   if (data) writeLocal();
@@ -355,7 +356,7 @@ async function loadAccount() {
   S.onSnapshot(userRef, s => { if (!s.metadata.hasPendingWrites && s.exists() && s.data().sessionId !== sessionId) lock('Du bist auf einem anderen Gerät oder Tab angemeldet.'); });
   hide();
   // Geschenke vom Besitzer: Liste live mitlesen
-  R.onValue(r('gifts/' + uid), s => { const v = s.val() || {}; window.giftsIn?.(Object.entries(v).filter(([, g]) => g && g.c > 0).map(([id, g]) => ({ id, c: g.c | 0, t: String(g.t || ''), at: g.at || 0 }))); });
+  R.onValue(r('gifts/' + uid), s => { const v = s.val() || {}; G.giftsIn?.(Object.entries(v).filter(([, g]) => g && g.c > 0).map(([id, g]) => ({ id, c: g.c | 0, t: String(g.t || ''), at: g.at || 0 }))); });
   joinServer().catch(e => { console.error(e); NET.status = 'Server nicht erreichbar'; });
   listenSocial();
 }
@@ -369,17 +370,17 @@ NET.reload = async function () {
 };
 
 NET.logout = async function () {
-  window.save();
+  G.save();
   NET.status = 'Speichert...';
   for (let i = 0; i < 20 && dirty && !locked; i++) { await push(); await new Promise(r => setTimeout(r, 300)); }
-  if (dirty && !locked) { window.say('Noch nicht in der Cloud. Prüfe dein Internet.'); return; }
+  if (dirty && !locked) { G.say('Noch nicht in der Cloud. Prüfe dein Internet.'); return; }
   await leaveServer();
   await A.signOut(auth);
 };
 
-addEventListener('visibilitychange', () => { if (document.hidden && NET.ready) { window.save(); push(); } });
+addEventListener('visibilitychange', () => { if (document.hidden && NET.ready) { G.save(); push(); } });
 addEventListener('online', () => { if (dirty) schedule(100); });
-addEventListener('beforeunload', e => { if (NET.ready) window.save(); if (dirty && !locked) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if (NET.ready) G.save(); if (dirty && !locked) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- Farm-Server ---------- */
 const players = new Map();
@@ -387,14 +388,14 @@ let slot = null, unsub = [], sendTimer = null, lastSent = {}, joining = false, a
 const r = p => R.ref(db, p);
 
 function publicState() {
-  const P = window.P_(), Q = window.packPos();
+  const P = G.P_(), Q = G.packPos();
   const atk = P.atk > 0;
   if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 80000 * Reittier (passt in die alten Regeln)
   wasAtk = atk;
-  const sp = noSp ? 0 : window.castCode();
+  const sp = noSp ? 0 : G.castCode();
   const st = { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
-    x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 80000 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
-  const em = noEm ? 0 : window.emoCode?.();
+    x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * G.packGear() + 80000 * G.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
+  const em = noEm ? 0 : G.emoCode?.();
   if (em) st.em = em; // letzte Chat-Blase: Zähler * 100 + Nummer
   if (sp) st.sp = sp; // letzte Fähigkeit: Zähler * 100 + Nummer (so sehen andere Spieler sie)
   return st;
@@ -433,7 +434,7 @@ async function joinServer(want) {
     await leaveServer();
     const found = await claimSlot(want);
     NET.serverId = found.id; slot = found.key;
-    window.setWorld(found.id); // gleiche Karte für alle auf diesem Server
+    G.setWorld(found.id); // gleiche Karte für alle auf diesem Server
     const slotRef = r(`slots/${found.id}/${slot}`), meRef = r(`players/${found.id}/${NET.user.uid}`);
     // Falls die Verbindung abbricht, räumt Firebase selbst auf (Spieler vor Platz!)
     await R.onDisconnect(meRef).remove();
@@ -446,8 +447,8 @@ async function joinServer(want) {
       if (snap.key === NET.user.uid) return;
       const v = { ...snap.val() }; v.x *= 8; v.y *= 8;
       const old = players.get(snap.key);
-      if (old && v.sp && v.sp !== old.sp) window.remoteCast?.({ ...old, ...v }, v.sp);
-      if (old && v.em && v.em !== old.em) window.remoteEmote?.(snap.key, v.em);
+      if (old && v.sp && v.sp !== old.sp) G.remoteCast?.({ ...old, ...v }, v.sp);
+      if (old && v.em && v.em !== old.em) G.remoteEmote?.(snap.key, v.em);
       players.set(snap.key, { ...(old || { rx: v.x, ry: v.y, walk: 0, atk: 0, seen: v.a }), ...v, uid: snap.key });
     };
     unsub = [R.onChildAdded(list, upsert), R.onChildChanged(list, upsert), R.onChildRemoved(list, s => {
@@ -526,7 +527,7 @@ function listenSocial() {
   });
   watchLobby(NET.user.uid);
   // Globale Nachrichten des Besitzers: kommen bei jedem an, egal auf welchem Server
-  R.onChildAdded(r('global'), s => { const v = s.val(); if (v && v.t && Date.now() - (v.ts || 0) < 20000) window.globalMsg(v.n, v.t); });
+  R.onChildAdded(r('global'), s => { const v = s.val(); if (v && v.t && Date.now() - (v.ts || 0) < 20000) G.globalMsg(v.n, v.t); });
 }
 NET.sendGlobal = async text => {
   if (!NET.isOwner()) throw new Error('nur Besitzer');
@@ -548,11 +549,11 @@ function watchLobby(owner) {
     if (first) { first = false; NET.seenGo = v.go ? v.go.id : null; }
     else if (v.go && v.go.id !== NET.seenGo) {
       NET.seenGo = v.go.id;
-      if (v.info && Date.now() - NET.goAt > 800) { NET.goAt = Date.now(); window.coopStart(v.go.i, v.go.id); }
+      if (v.info && Date.now() - NET.goAt > 800) { NET.goAt = Date.now(); G.coopStart(v.go.i, v.go.id); }
     }
-    if (v.mob && v.mob !== NET._mob && owner !== me) { NET._mob = v.mob; window.coopSnap(v.mob); }
-    if (owner === me && v.hits) for (const [u, str] of Object.entries(v.hits)) if (NET._hits[u] !== str) { NET._hits[u] = str; window.coopHits(u, str); }
-    if (owner !== me && v.ev && v.ev[me] && v.ev[me] !== NET._ev) { NET._ev = v.ev[me]; window.coopEvIn(v.ev[me]); }
+    if (v.mob && v.mob !== NET._mob && owner !== me) { NET._mob = v.mob; G.coopSnap(v.mob); }
+    if (owner === me && v.hits) for (const [u, str] of Object.entries(v.hits)) if (NET._hits[u] !== str) { NET._hits[u] = str; G.coopHits(u, str); }
+    if (owner !== me && v.ev && v.ev[me] && v.ev[me] !== NET._ev) { NET._ev = v.ev[me]; G.coopEvIn(v.ev[me]); }
     if (owner === me && v.info && Object.keys(seats).length && v.info.r && Object.values(seats).every(x => x.r) && !NET.goBusy) {
       NET.goBusy = true;
       const id = Date.now().toString(36);
@@ -561,30 +562,30 @@ function watchLobby(owner) {
         .finally(() => setTimeout(() => { NET.goBusy = false; }, 1500));
     }
     if (owner !== me && NET.lobbyOwner === owner && (!v.info || !Object.values(seats).some(x => x.u === me))) {
-      NET.lobbyOwner = null; window.say('Die Gruppe wurde aufgelöst'); watchLobby(me);
+      NET.lobbyOwner = null; G.say('Die Gruppe wurde aufgelöst'); watchLobby(me);
     }
   });
 }
 
 NET.invite = async function (uid) {
-  if (NET.lobbyOwner) return window.say('Nur der Gruppenleiter kann einladen');
+  if (NET.lobbyOwner) return G.say('Nur der Gruppenleiter kann einladen');
   if (Date.now() - (NET.invitedAt[uid] || 0) < 10000) return;
   NET.invitedAt[uid] = Date.now(); NET.noCoop = false; // Regeln-Check wird bei jeder Einladung neu gemacht
-  const P = window.P_(), me = NET.user.uid;
+  const P = G.P_(), me = NET.user.uid;
   try {
     const info = r(`lobbies/${me}/info`);
     await R.onDisconnect(r(`lobbies/${me}`)).remove();
-    try { await R.set(info, { d: window.dungeonIndex(), s: window.dungeonSel(), r: false, n: NET.name, l: P.lvl, c: P.cls }); }
+    try { await R.set(info, { d: G.dungeonIndex(), s: G.dungeonSel(), r: false, n: NET.name, l: P.lvl, c: P.cls }); }
     catch (e) { // alte Datenbank-Regeln kennen Bereit/Auswahl noch nicht: Einladen klappt trotzdem
-      NET.noCoop = true; await R.set(info, { d: window.dungeonIndex(), n: NET.name, l: P.lvl, c: P.cls });
+      NET.noCoop = true; await R.set(info, { d: G.dungeonIndex(), n: NET.name, l: P.lvl, c: P.cls });
     }
     const inv = r(`invites/${uid}/${me}`);
     await R.onDisconnect(inv).remove();
-    await R.set(inv, { n: NET.name, d: window.dungeonIndex(), t: R.serverTimestamp() });
+    await R.set(inv, { n: NET.name, d: G.dungeonIndex(), t: R.serverTimestamp() });
     // Regeln-Check: fehlen die neuen Firebase-Regeln, wird der Gruppenmodus vorher abgeschaltet statt mitten im Dungeon zu scheitern
-    R.set(r(`lobbies/${me}/mob`), 'p,0,0,0,0,' + window.BUILD).catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: database.rules.json neu veröffentlichen'); });
-    window.say('Einladung gesendet');
-  } catch (e) { console.warn(e); window.say('Einladen fehlgeschlagen'); }
+    R.set(r(`lobbies/${me}/mob`), 'p,0,0,0,0,' + G.BUILD).catch(() => { NET.noCoop = true; G.say('Firebase-Regeln veraltet: database.rules.json neu veröffentlichen'); });
+    G.say('Einladung gesendet');
+  } catch (e) { console.warn(e); G.say('Einladen fehlgeschlagen'); }
 };
 
 NET.goAt = 0; NET._hits = {};
@@ -601,7 +602,7 @@ NET.setReady = async function (v) {
   try {
     if (NET.lobbyOwner) await R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), !!v);
     else if (NET.lobbyInfo) await R.update(r(`lobbies/${NET.user.uid}/info`), { r: !!v });
-  } catch (e) { console.warn(e); NET.noCoop = true; window.say('Bereit geht erst, wenn die neuen Firebase-Regeln veröffentlicht sind'); }
+  } catch (e) { console.warn(e); NET.noCoop = true; G.say('Bereit geht erst, wenn die neuen Firebase-Regeln veröffentlicht sind'); }
 };
 NET.clearReady = () => { if (NET.lobbyOwner) R.set(r(`lobbies/${NET.lobbyOwner}/seats/${NET.mySeat}/r`), false).catch(() => {}); else if (NET.lobbyInfo) R.update(r(`lobbies/${NET.user.uid}/info`), { r: false }).catch(() => {}); };
 // Dungeon-Server: Gegner-Zustand (Host), Treffer (Gäste), Ereignisse (Host an Gast)
@@ -625,11 +626,11 @@ let ranIn = null;
 setInterval(() => {
   if (!NET.user) return;
   const owner = NET.lobbyOwner || NET.user.uid, node = r(`lobbies/${owner}/run/${NET.user.uid}`);
-  const inD = window.coopPos && window.coopPos() && (NET.lobbyOwner || Object.keys(NET.seats).length);
+  const inD = G.coopPos && G.coopPos() && (NET.lobbyOwner || Object.keys(NET.seats).length);
   if (inD) {
-    const q = window.coopPos();
+    const q = G.coopPos();
     if (ranIn !== owner) { ranIn = owner; R.onDisconnect(node).remove().catch(() => {}); }
-    const e = noEmRun ? 0 : window.emoRun?.() || 0, rec = { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w, hp: q.hp, mx: q.mx };
+    const e = noEmRun ? 0 : G.emoRun?.() || 0, rec = { x: Math.round(q.x), y: Math.round(q.y), fx: Math.round(q.fx * 100) / 100, fy: Math.round(q.fy * 100) / 100, w: q.w, hp: q.hp, mx: q.mx };
     if (e) rec.e = e;
     R.set(node, rec).catch(() => { if (e) noEmRun = true; });
   } else if (ranIn) { R.remove(r(`lobbies/${ranIn}/run/${NET.user.uid}`)).catch(() => {}); ranIn = null; }
@@ -642,7 +643,7 @@ NET.decline = async function () {
 
 NET.accept = async function () {
   const p = NET.pending; if (!p) return; NET.pending = null;
-  const me = NET.user.uid, P = window.P_();
+  const me = NET.user.uid, P = G.P_();
   try {
     await leaveLobby();
     for (const k of [1, 2, 3]) {
@@ -651,14 +652,14 @@ NET.accept = async function () {
       try { await R.set(seat, { u: me, n: NET.name, l: P.lvl, c: P.cls }); } catch { continue; }
       await R.onDisconnect(seat).remove();
       NET.lobbyOwner = p.from; NET.mySeat = k; NET.noCoop = false;
-      R.set(r(`lobbies/${p.from}/hits/${me}`), 'p').catch(() => { NET.noCoop = true; window.say('Firebase-Regeln veraltet: Koop-Dungeon nicht möglich'); });
+      R.set(r(`lobbies/${p.from}/hits/${me}`), 'p').catch(() => { NET.noCoop = true; G.say('Firebase-Regeln veraltet: Koop-Dungeon nicht möglich'); });
       watchLobby(p.from);
       await R.remove(r(`invites/${me}/${p.from}`));
-      window.openDungeon();
+      G.openDungeon();
       return;
     }
-    window.say('Die Gruppe ist voll');
-  } catch (e) { console.warn(e); window.say('Beitreten fehlgeschlagen'); }
+    G.say('Die Gruppe ist voll');
+  } catch (e) { console.warn(e); G.say('Beitreten fehlgeschlagen'); }
 };
 
 async function leaveLobby() {
