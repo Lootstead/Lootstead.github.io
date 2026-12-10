@@ -1752,7 +1752,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210g';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210h';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
