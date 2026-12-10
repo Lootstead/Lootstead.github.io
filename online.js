@@ -11,7 +11,7 @@ const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 const VERIFIED = [OWNER];
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210c', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -382,11 +382,11 @@ const r = p => R.ref(db, p);
 function publicState() {
   const P = window.P_(), Q = window.packPos();
   const atk = P.atk > 0;
-  if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 40960 * Reittier (passt in die alten Regeln)
+  if (atk && !wasAtk) atkCount = (atkCount + 1) % 10; // a = Angriffszähler + 10 * Rüstung + 80000 * Reittier (passt in die alten Regeln)
   wasAtk = atk;
   const sp = noSp ? 0 : window.castCode();
   const st = { s: slot, n: NET.name, l: Math.min(999, P.lvl), c: P.cls || 'warrior', w: P.weapon || 'w0',
-    x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 40960 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
+    x: Math.round(Q.x) / 8, y: Math.round(Q.y) / 8, fx: Math.round(P.fx * 100) / 100, fy: Math.round(P.fy * 100) / 100, a: atkCount + 10 * window.packGear() + 80000 * window.packMount() }; // x/y geteilt durch 8, passt so in die Datenbank-Regeln
   const em = noEm ? 0 : window.emoCode?.();
   if (em) st.em = em; // letzte Chat-Blase: Zähler * 100 + Nummer
   if (sp) st.sp = sp; // letzte Fähigkeit: Zähler * 100 + Nummer (so sehen andere Spieler sie)
