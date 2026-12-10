@@ -11,7 +11,7 @@ const OWNER = 'gbk0uMhBtYRsooLBgwfagWNSe0F2';
 const VERIFIED = [OWNER];
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210b', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210c', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -347,6 +347,8 @@ async function loadAccount() {
 
   S.onSnapshot(userRef, s => { if (!s.metadata.hasPendingWrites && s.exists() && s.data().sessionId !== sessionId) lock('Du bist auf einem anderen Gerät oder Tab angemeldet.'); });
   hide();
+  // Geschenke vom Besitzer: Liste live mitlesen
+  R.onValue(r('gifts/' + uid), s => { const v = s.val() || {}; window.giftsIn?.(Object.entries(v).filter(([, g]) => g && g.c > 0).map(([id, g]) => ({ id, c: g.c | 0, t: String(g.t || ''), at: g.at || 0 }))); });
   joinServer().catch(e => { console.error(e); NET.status = 'Server nicht erreichbar'; });
   listenSocial();
 }
@@ -696,5 +698,27 @@ NET.deletePlayer = async function (uid) {
   } catch (e) { rep.steps.push('Prüfung nicht möglich'); }
   return rep;
 };
-for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
+// Besitzer: Geschenk an Konten senden (landet bei jedem Empfänger, auch wenn er gerade offline ist)
+NET.sendGifts = async function (uids, coins, text) {
+  coins = Math.floor(coins);
+  if (!NET.isOwner?.() || !NET.user || !Array.isArray(uids) || !(coins >= 1 && coins <= 1e8)) throw new Error('nicht möglich');
+  text = String(text || '').slice(0, 120); const at = Date.now(), res = { ok: 0, fail: 0 };
+  await Promise.all([...new Set(uids)].filter(u => typeof u === 'string' && u && u !== OWNER).map(async (u, i) => {
+    try { await R.set(r(`gifts/${u}/${at.toString(36)}${i.toString(36)}`), { c: coins, t: text, at }); res.ok++; } catch (e) { console.warn('Geschenk', u, e); res.fail++; }
+  }));
+  return res;
+};
+// Empfänger: Geschenk öffnen. Erst wird es in der Cloud entfernt, erst danach gibt es die Münzen (so kann es nie doppelt eingelöst werden).
+const claiming = new Set();
+NET.claimGift = async function (id) {
+  if (!NET.user || !NET.ready || claiming.has(id)) throw new Error('busy');
+  claiming.add(id);
+  try {
+    const ref = r(`gifts/${NET.user.uid}/${id}`), g = (await R.get(ref)).val();
+    if (!g || !(g.c >= 1)) throw new Error('weg');
+    await R.remove(ref);
+    return Math.min(1e9, Math.floor(g.c));
+  } finally { claiming.delete(id); }
+};
+for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer', 'sendGifts', 'claimGift']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
 boot();

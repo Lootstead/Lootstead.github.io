@@ -699,6 +699,7 @@ function update(dt){
  time+=dt;if(EM.cd>0)EM.cd-=dt;if(P.cls&&!testMode&&state!='title'&&state!='locked'&&!document.hidden)P.pt=(P.pt||0)+Math.min(dt,.25);shake=Math.max(0,shake-dt);menuNote.t-=dt;if(state=='play'||state=='stable'||state=='admin')toast.t-=dt;if(state=='loot')updateLoot(dt);if(state=='smith')updateSmith(dt);dgNote.t-=dt;
  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.t-=dt}parts=parts.filter(p=>p.t>0);
  for(const t of texts){t.y-=40*dt;t.t-=dt}texts=texts.filter(t=>t.t>0);
+ if(state=='play'&&!DG&&GIFTQ.length&&P.cls&&!dialog){giftCur=GIFTQ[0];giftRes=null;giftErr='';state='gift';joy=null;held=null}
  if(state!='play'){if(DG&&DG.coop){coopStep(dt);simEnemies(dt);dgTick(dt);simShots(dt)}return}
  if(DG&&DG.coop)coopStep(dt);
  for(const k of ['atk','cd','dcd','fcd','inv','spin','pcd'])P[k]=Math.max(0,(P[k]||0)-dt);
@@ -1388,14 +1389,18 @@ function adminTeleport(l){
 /* ---------- Teleport-Menü (nur Besitzer, zählt nicht als Test, Spielstand wird normal gespeichert) ---------- */
 const tpIn=document.createElement('input');
 tpIn.maxLength=20;tpIn.placeholder='Spieler suchen';tpIn.style.cssText='position:fixed;display:none;z-index:5;border:3px solid #2b1d2e;border-radius:10px;padding:0 10px;font:bold 15px "Trebuchet MS",system-ui,sans-serif;background:#fff;color:#2b1d2e;box-sizing:border-box;-webkit-user-select:text;user-select:text;touch-action:auto';document.body.appendChild(tpIn);
+const giftAmt=document.createElement('input'),giftTxt=document.createElement('input');
+for(const el of [giftAmt,giftTxt]){el.style.cssText=tpIn.style.cssText;document.body.appendChild(el)}
+giftAmt.maxLength=9;giftAmt.placeholder='Münzen';giftAmt.inputMode='numeric';giftTxt.maxLength=120;giftTxt.placeholder='Nachricht (optional)';
+const giftSel=new Set();
 let tpTab=0,tpList=[],tpLoad=false,tpErr='',tpPage=0,tpBusy=false,tpMsg='Wechsle Server...',tpOk='';
 tpIn.addEventListener('input',()=>tpPage=0);
 function openTp(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}state='tp';joy=null;held=null;tpTab=0;tpPage=0;tpIn.value='';tpErr='';tpOk=''}
 function closeTp(){if(tpBusy)return;state='play'}
 async function tpRefresh(){
- const fn=tpTab==2?window.NET?.listAccounts:window.NET?.listPlayers;
+ const fn=tpTab>=2?window.NET?.listAccounts:window.NET?.listPlayers;
  if(tpLoad||!fn){tpErr=window.NET?'Seite neu laden (Strg+F5), online.js ist veraltet':'Nur online möglich';return}
- tpLoad=true;tpErr='';tpList=[];try{tpList=(await fn.call(NET)).sort((a,b)=>a.n.localeCompare(b.n,'de'))}catch(e){console.warn(e);tpErr=tpTab==2?'Laden fehlgeschlagen (Firestore-Regeln veröffentlicht?)':'Laden fehlgeschlagen'}tpLoad=false;
+ tpLoad=true;tpErr='';tpList=[];try{tpList=(await fn.call(NET)).sort((a,b)=>a.n.localeCompare(b.n,'de'))}catch(e){console.warn(e);tpErr=tpTab>=2?'Laden fehlgeschlagen (Firestore-Regeln veröffentlicht?)':'Laden fehlgeschlagen'}tpLoad=false;
 }
 // Spieler löschen: zwei Bestätigungen, dann alles entfernen und das Konto sperren
 function delAsk(p){
@@ -1420,12 +1425,79 @@ async function tpToPlayer(pl){
  }catch(e){console.warn(e);tpErr=pl.sid!=NET.serverId?'Server nicht erreichbar oder voll':'Teleport fehlgeschlagen'}
  tpBusy=false;
 }
+const GIFTQ=[];let giftCur=null,giftRes=null,giftBusy=false,giftErr='',giftT=0;
+window.giftsIn=l=>{GIFTQ.length=0;GIFTQ.push(...l.sort((a,b)=>a.at-b.at))};
+async function giftOpen(){
+ if(giftBusy||giftRes||!giftCur)return;giftBusy=true;giftErr='';
+ try{const c=await NET.claimGift(giftCur.id);P.coins+=c;giftRes={c};giftT=time;jingle([523,659,784,1047,1319]);save()}
+ catch(e){console.warn(e);giftErr='Konnte nicht geöffnet werden'}
+ giftBusy=false;
+}
+function giftClose(){const i=GIFTQ.findIndex(q=>q.id==giftCur?.id);if(i>=0)GIFTQ.splice(i,1);giftCur=null;giftRes=null;state='play'}
+function drawGiftBox(cx,cy,open){
+ const t=open?Math.min(1,(time-giftT)*4):0,b=open?0:Math.sin(time*5)*3,lift=t*34;
+ g.save();g.translate(cx,cy+b);shadow(0,48,46);
+ box(-42,-4,84,52,8,'#e8584f',3);box(-8,-4,16,52,0,'#ffd23f',2.5);
+ if(open){g.globalAlpha=.55*(1-t*.3);poly([[-34,-8],[34,-8],[58,-95],[-58,-95]],'#fff6a8',0);g.globalAlpha=1}
+ g.save();g.translate(0,-lift);g.rotate(open?-t*.25:0);box(-48,-26,96,26,8,'#f0706a',3);box(-8,-26,16,26,0,'#ffd23f',2.5);
+ shape('M0 -26Q-26 -52 -18 -30Z',"#ffd23f",3);shape('M0 -26Q26 -52 18 -30Z',"#ffd23f",3);ell(0,-27,7,6,'#ffb627',3);g.restore();
+ if(open)for(let i=0;i<6;i++){const a=time*2+i*1.05,p=(time*.9+i*.17)%1;icon('sparkle',Math.cos(a)*44*p,-36-p*60,10*(1-p)+4)}
+ g.restore();
+}
+function drawGift(){
+ const q=giftCur;if(!q){state='play';return}
+ g.fillStyle='rgba(22,14,40,.82)';g.fillRect(0,0,W,H);
+ const w=Math.min(360,W-24),h=Math.min(460,H-24),x=(W-w)/2,y=(H-h)/2;
+ box(x,y,w,h,20,'#fff6e0',4);txt('Ein Geschenk vom Owner!',W/2,y+36,22,'#e8584f');
+ drawGiftBox(W/2,y+150,!!giftRes);
+ if(!giftRes){
+  const ls=wrap(q.t||'Viel Spaß!',w-44,15);ls.slice(0,5).forEach((l,i)=>txt(l,W/2,y+232+i*21,15,INK,'center',0));
+  if(giftErr)txt(giftErr,W/2,y+h-76,13,'#c0303c','center',0);
+  btn(x+20,y+h-64,w-40,48,giftBusy?'...':'Öffnen','#8fe27a',giftOpen);
+ }else{
+  icon('coin',W/2-62,y+236,30);txt('+'+giftRes.c.toLocaleString('de')+' Münzen',W/2-40,y+237,22,'#b8860b','left',3);
+  txt('Viel Spaß damit!',W/2,y+280,14,INK,'center',0);
+  btn(x+20,y+h-64,w-40,48,'Super!','#ffc83d',giftClose);
+ }
+}
+function drawGiftTab(x,y,w,h){
+ Object.assign(tpIn.style,{display:'block',left:(x+12)*S+'px',top:(y+96)*S+'px',width:(w-110)*S+'px',height:36*S+'px'});
+ btn(x+w-92,y+96,80,36,tpLoad?'...':'Neu laden','#bfe6ff',tpRefresh);
+ const q=tpIn.value.trim().toLowerCase(),list=tpList.filter(p=>!q||p.n.toLowerCase().includes(q)),all=tpList.length&&giftSel.size==tpList.length;
+ btn(x+12,y+138,116,30,all?'Keine':'Alle wählen',all?'#c4bfd0':'#8fe27a',()=>{if(all)giftSel.clear();else tpList.forEach(p=>giftSel.add(p.uid))});
+ txt(giftSel.size+' ausgewählt',x+w-16,y+153,13,INK,'right',0);
+ const rh=46,top=y+176,pb=y+h-134,per=Math.max(1,Math.floor((pb-top)/rh)),pages=Math.max(1,Math.ceil(list.length/per));tpPage=Math.min(tpPage,pages-1);
+ if(!list.length)txt(tpLoad?'Lade Spieler...':'Niemand gefunden',x+w/2,top+30,15,'#8a8398','center',0);
+ list.slice(tpPage*per,tpPage*per+per).forEach((p,i)=>{const by=top+i*rh,on=giftSel.has(p.uid),cy=by+(rh-6)/2;
+  box(x+12,by,w-24,rh-6,12,on?'#e8f9e8':'#fff',2.5);buttons.push({x:x+12,y:by,w:w-24,h:rh-6,fn:()=>{if(on)giftSel.delete(p.uid);else giftSel.add(p.uid)}});
+  box(x+24,cy-10,20,20,6,on?'#5fc46a':'#fff',2.5);if(on){g.save();g.translate(x+34,cy);shape('M-5 0L-1 4L6 -4',null,3.5);g.restore()}
+  txt(p.n,x+56,cy,15,INK,'left',0);txt('Lv '+p.l,x+w-26,cy,12,'#6b4a7a','right',0)});
+ const aw=(w-32)*.42;
+ Object.assign(giftAmt.style,{display:'block',left:(x+12)*S+'px',top:(y+h-126)*S+'px',width:aw*S+'px',height:34*S+'px'});
+ Object.assign(giftTxt.style,{display:'block',left:(x+12)*S+'px',top:(y+h-86)*S+'px',width:(w-24)*S+'px',height:34*S+'px'});
+ btn(x+12+aw+8,y+h-126,w-32-aw,34,'Geschenk senden','#ffc83d',giftAsk);
+ const ny=y+h-48;btn(x+12,ny,56,36,'<','#bfe6ff',()=>tpPage=(tpPage+pages-1)%pages);btn(x+w-68,ny,56,36,'>','#bfe6ff',()=>tpPage=(tpPage+1)%pages);
+ txt('Seite '+(tpPage+1)+' / '+pages,x+w/2,ny+18,12,INK,'center',0);
+}
+function giftAsk(){
+ const n=giftSel.size,c=Math.floor(+String(giftAmt.value).replace(/\D/g,'')),t=giftTxt.value.trim();
+ if(!n){tpErr='Niemand ausgewählt';tpOk='';return}
+ if(!(c>=1&&c<=1e8)){tpErr='Münzen: 1 bis 100.000.000';tpOk='';return}
+ tpErr='';talk('Geschenk senden','An '+n+(n==1?' Spieler: ':' Spieler: ')+c.toLocaleString('de')+' Münzen'+(t?' mit der Nachricht "'+t+'"':'')+'. Senden?',[{label:'Senden',fn(){giftSend(c,t)}},{label:'Abbrechen',fn(){state='tp'}}]);
+}
+async function giftSend(c,t){
+ state='tp';if(!isOwner()||tpBusy||!NET.sendGifts)return;
+ tpBusy=true;tpMsg='Sende Geschenke...';tpErr='';tpOk='';
+ try{const r=await NET.sendGifts([...giftSel],c,t);if(r.ok){tpOk=r.ok+' Geschenk'+(r.ok>1?'e':'')+' gesendet'+(r.fail?' · '+r.fail+' fehlgeschlagen':'');if(!r.fail)giftSel.clear()}else tpErr='Senden fehlgeschlagen (Regeln veröffentlicht?)'}
+ catch(e){console.warn(e);tpErr='Senden fehlgeschlagen'}
+ tpBusy=false;
+}
 function drawTp(){
  if(!isOwner()){state='play';return}
  g.fillStyle='rgba(22,14,40,.8)';g.fillRect(0,0,W,H);
  const w=Math.min(400,W-16),h=Math.min(640,H-16),x=(W-w)/2,y=(H-h)/2;
  box(x,y,w,h,18,'#fff6e0',4);txt('Teleport',x+16,y+26,20,INK,'left',0);btn(x+w-94,y+10,82,32,'Zurück','#e8584f',closeTp);
- const tw=(w-40)/3;['Orte','Spieler','Löschen'].forEach((n,i)=>btn(x+12+i*(tw+8),y+52,tw,34,n,tpTab==i?(i==2?'#ff8f8f':'#ffc83d'):'#c4bfd0',()=>{if(tpTab!=i){tpTab=i;tpPage=0;tpErr='';tpOk='';tpList=[];if(i>0){tpRefresh()}}}));
+ const tw=(w-48)/4;['Orte','Spieler','Löschen','Geschenk'].forEach((n,i)=>btn(x+12+i*(tw+8),y+52,tw,34,n,tpTab==i?(i==2?'#ff8f8f':i==3?'#8fe27a':'#ffc83d'):'#c4bfd0',()=>{if(tpTab!=i){tpTab=i;tpPage=0;tpErr='';tpOk='';tpList=[];if(i>0){tpRefresh()}}}));
  if(tpTab==0){
   const cw=(w-40)/3,bh=40;let k=0;
   txt('Zonen',x+16,y+108,13,'#6b4a7a','left',0);
@@ -1433,7 +1505,7 @@ function drawTp(){
   const by0=y+118+Math.ceil(k/3)*(bh+8)+14;
   if(bosses.length){txt('Bosse auf diesem Server',x+16,by0,13,'#6b4a7a','left',0);
    bosses.slice(0,8).forEach((b,i)=>{const bw=(w-32)/2,bx=x+12+(i%2)*(bw+8),by=by0+10+Math.floor(i/2)*(bh+8);btn(bx,by,bw,bh,b.name+' · Lv '+zoneLevel(b.x,b.y),'#ff9a8f',()=>tpTo(b.x+T*2,b.y))})}
- }else{
+ }else if(tpTab==3){drawGiftTab(x,y,w,h)}else{
   Object.assign(tpIn.style,{display:'block',left:(x+12)*S+'px',top:(y+96)*S+'px',width:(w-110)*S+'px',height:36*S+'px'});
   btn(x+w-92,y+96,80,36,tpLoad?'...':'Neu laden','#bfe6ff',tpRefresh);
   const q=tpIn.value.trim().toLowerCase(),list=tpList.filter(p=>!q||p.n.toLowerCase().includes(q)),rh=54,top=y+142,per=Math.max(1,Math.floor((h-142-60)/rh)),pages=Math.max(1,Math.ceil(list.length/per));tpPage=Math.min(tpPage,pages-1);
@@ -1676,7 +1748,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210b';window.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210c';window.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2093,6 +2165,7 @@ function render(){
  if(state=='locked'){buttons=[];g.fillStyle='rgba(22,14,40,.9)';g.fillRect(0,0,W,H);const t=['Das Spiel läuft jetzt','in einem anderen Tab.'];t.forEach((l,i)=>txt(l,W/2,H*.4+i*28,20));btn(W/2-110,H*.4+70,220,48,'Hier weiterspielen','#5fc46a',()=>location.reload());return}
  if(state=='admin'){buttons=[];drawAdmin();return}
  if(state=='tp'){buttons=[];drawTp();return}
+ if(state=='gift'){buttons=[];drawGift();return}
  if(state=='title'||state=='settings'||state=='account'){buttons=[];if(state=='title')drawTitle();else if(state=='settings')drawSettings();else drawAccount();return}
  if(state=='select'){drawSelect();return}
  drawHUD();
@@ -2401,7 +2474,7 @@ function drawUpdate(){
 let last=performance.now();
 let loopErr=0;
 function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;
- try{update(dt);render();if(state!='admin')gmIn.style.display='none';if(state!='tp')tpIn.style.display='none';drawGM();drawUpdate();drawCursor()}
+ try{update(dt);render();if(state!='admin')gmIn.style.display='none';if(state!='tp'||tpTab==0)tpIn.style.display='none';if(state!='tp'||tpTab!=3)giftAmt.style.display=giftTxt.style.display='none';drawGM();drawUpdate();drawCursor()}
  catch(e){if(loopErr++<5)console.error(e);try{g.restore()}catch(_){}}
  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
