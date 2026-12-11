@@ -404,7 +404,7 @@ const MOUNTS=[{id:'slime',name:'Schleimhüpfer',price:0,speed:1.35,h:22},{id:'bo
  {id:'mimic',name:'Mimic-Truhe',price:4500,speed:1.7,h:30,odd:true},
  {id:'mechspider',name:'Mech-Spinne',price:28000,speed:2.05,h:28,odd:true},
  {id:'carpet',name:'Zauberteppich',price:65000,speed:2.2,h:14,fly:true,odd:true},
- {id:'stormcloud',name:'Gewitterwolke',price:150000,speed:2.35,h:20,fly:true,odd:true},
+ {id:'stormcloud',name:'Gewitterwolke',price:150000,speed:2.35,h:24,fly:true,odd:true},
  {id:'starwhale',name:'Sternenwal',price:800000,speed:2.9,h:34,fly:true,odd:true}];
 let mTint=null;const tc=c=>mTint&&mTint[c]||c; // Farbtausch für Varianten, nur während des Zeichnens eines Reittiers
 const mountById=id=>MOUNTS.find(m=>m.id===id);
@@ -519,7 +519,8 @@ function drawOdd(id,flip,t,moving,layer,view){
     for(let i=0;i<7;i++)poly([[-17+i*5,-28],[-12+i*5,-28],[-14.5+i*5,-22]],'#fff',1.4);
     shape(`M-5 -22Q-7 ${-8+lick*2} 0 ${-3+lick*2}Q7 ${-8+lick*2} 5 -22Z`,'#ff6f9a',2.5);ell(-9,-34,3.4,3.6,'#ffe45c',2);ell(9,-34,3.4,3.6,'#ffe45c',2);ell(-9,-33,1,2,INK,0);ell(9,-33,1,2,INK,0);box(-3,-21,6,7,2,'#ffd23f',2);
    }
-  }else shape(`M-9 ${-h-3}Q0 ${-h+1} 9 ${-h-3}L10 ${-h+6}Q0 ${-h+10} -10 ${-h+6}Z`,'#ff4f6d',2.5);
+   shape(`M-9 ${-h-1}Q0 ${-h+2} 9 ${-h-1}L10 ${-h+6}Q0 ${-h+9} -10 ${-h+6}Z`,'#ff4f6d',2.5);
+  }
  }else if(id=='mechspider'){
   g.translate(0,-Math.abs(s)*1.5);
   const L=(x,k)=>{const o=s*3*(k%2?1:-1);return side?`M${x} -22L${x+(k<2?-14:14)} ${-34+o}L${x+(k<2?-24:24)} ${-2}`:`M${x} -22L${x*2.2} ${-36+o}L${x*2.9} -2`};
@@ -531,7 +532,8 @@ function drawOdd(id,flip,t,moving,layer,view){
    if(side){ell(20,-25,6,6,'#8a93a8',3);ell(23,-26,2.4,2.4,'#ff3b5c',1.5);ell(-20,-30,4,2.5,'#5a6075',2)}
    else if(back){box(-6,-31,12,6,2,'#5a6075',2.5);ell(0,-28,2.5,1.8,'#ffb627',0)}
    else{ell(-6,-26,3.2,3.2,'#ff3b5c',2);ell(6,-26,3.2,3.2,'#ff3b5c',2)}
-  }else{box(-10,-h-3,20,8,3,'#ffb627',2.5);box(-3,-h-1,6,3,1,'#fff',0)}
+   box(-10,-h,20,6,3,'#ffb627',2.5);
+  }
  }else if(id=='carpet'){
   const w=Math.sin(t*(moving?9:4))*3;
   if(!layer){g.translate(0,-3);g.scale(1,1.7);
@@ -545,16 +547,21 @@ function drawOdd(id,flip,t,moving,layer,view){
    }
   }
  }else if(id=='stormcloud'){
-  g.translate(0,Math.sin(t*3)*2);
+  g.translate(0,6+Math.sin(t*3)*2);
   if(!layer){
-   const puff=(x,y,r,c)=>ell(x,y,r*1.15,r,c,3);
-   if(moving||true)for(let i=0;i<4;i++){const p=(t*1.4+i/4)%1;shape(`M${-14+i*9} ${-2+p*12}L${-14+i*9-1} ${3+p*12}`,null,2)}
-   shape('M2 -8L-4 2L1 2L-3 11L7 -1L1 -1L5 -8Z','#ffe45c',2.5);
-   puff(-20,-14,9,'#8e96b8');puff(20,-14,9,'#8e96b8');puff(0,-9,13,'#aab2d2');puff(-10,-20,11,'#c3cae6');puff(12,-20,11,'#c3cae6');puff(0,-24,10,'#dde2f5');
-   if(side){ell(11,-17,1.8,2.2,INK,0);ell(18,-17,1.8,2.2,INK,0);shape('M12 -11Q15 -8 18 -11',null,2)}
-   else if(!back){ell(-6,-16,1.9,2.4,INK,0);ell(6,-16,1.9,2.4,INK,0);shape('M-3 -10Q0 -7 3 -10',null,2)}
-   const sp=(t*3)%1;if(sp<.5)icon('sparkle',-22+sp*10,-10,8*(1-sp*2));
-  }else{ell(0,-h-2,9,3.5,'#dde2f5',2)}
+   // Regen: hellblaue Tropfen unter der Wolke
+   g.strokeStyle='#8fd0ff';g.lineWidth=2.5;g.lineCap='round';
+   for(let i=0;i<4;i++){const p=(t*1.6+i/4)%1,x=-15+i*10,y=4+p*14;g.globalAlpha=1-p*.6;g.beginPath();g.moveTo(x,y);g.lineTo(x-1.5,y+4);g.stroke()}
+   g.globalAlpha=1;
+   shape('M2 -2L-4 7L1 7L-3 15L7 3L1 3L5 -2Z','#ffe45c',2.5);
+   // Wolke aus einem Guss: erst alle Kreise als dunkle Kontur, dann die Füllung
+   const P=[[-17,-12,8,'#8e96b8'],[17,-12,8,'#8e96b8'],[0,-9,12,'#aab2d2'],[-9,-17,9,'#c3cae6'],[10,-17,9,'#c3cae6']];
+   for(const [x,y,r] of P)ell(x,y,r+2.6,r+2.6,INK,0);
+   for(const [x,y,r,c] of P)ell(x,y,r,r,c,0);
+   if(side){ell(11,-12,1.8,2.2,INK,0);ell(18,-12,1.8,2.2,INK,0);shape('M12 -7Q15 -4 18 -7',null,2)}
+   else if(!back){ell(-5,-12,1.9,2.4,INK,0);ell(5,-12,1.9,2.4,INK,0);shape('M-3 -6Q0 -3 3 -6',null,2)}
+   const sp=(t*3)%1;if(sp<.5)icon('sparkle',-22+sp*10,-8,8*(1-sp*2));
+  }
  }else if(id=='starwhale'){
   g.translate(0,Math.sin(t*2.5)*2);const tw=Math.sin(t*(moving?7:3))*.25;
   if(!layer){
@@ -572,7 +579,8 @@ function drawOdd(id,flip,t,moving,layer,view){
     g.save();g.translate(0,-30);g.rotate(tw*.6);shape('M0 0Q-6 -10 -20 -16Q-14 -4 -20 6Q-8 2 0 4Q8 2 20 6Q14 -4 20 -16Q6 -10 0 0Z','#2a52b0',3);g.restore();
     ell(0,-18,25,19,'#3f6fd8',3.5);for(const [x,y] of [[-9,-10],[8,-14],[0,-26]])icon('sparkle',x,y,8);
    }
-  }else if(side||true){box(-10,-h-2,20,7,3,'#ffd23f',2.5)}
+   box(-10,-h,20,6,3,'#ffd23f',2.5);
+  }
  }
  g.restore();
 }
@@ -1894,7 +1902,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210m';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210n';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
