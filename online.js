@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210m', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210o', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -155,13 +155,13 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.pet]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
   const o = JSON.parse(JSON.stringify(d));
   for (const k of Object.keys(s)) if (!(k in o)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
-  for (const k of ['owned', 'mounts']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
+  for (const k of ['owned', 'mounts', 'pets']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
   // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
   for (const k of ['armor', 'spells', 'stars']) if (s[k] && typeof s[k] === 'object') {
     o[k] = { ...(o[k] || {}) };
@@ -169,6 +169,7 @@ function keepBest(d, s) {
   }
   for (const k of ['lvl', 'dun', 'sword', 'arm', 'pt']) if (typeof s[k] === 'number') o[k] = Math.max(o[k] || 0, s[k]);
   if (!o.mount && s.mount) o.mount = s.mount;
+  if (!o.pet && s.pet) o.pet = s.pet;
   // Ausrüstung/Zauberplätze nur wiederherstellen, wenn der Stand praktisch leer ist (sonst würde bewusstes Ablegen rückgängig gemacht)
   if (o.gear && s.gear && !Object.values(o.gear).some(Boolean) && !Object.keys(d.armor || {}).length) o.gear = { ...s.gear };
   if (Array.isArray(o.slots) && Array.isArray(s.slots) && !o.slots.some(Boolean) && !Object.keys(d.spells || {}).length) o.slots = [...s.slots];
