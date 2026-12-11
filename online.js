@@ -1,5 +1,6 @@
 // Lootstead Online: Login (Firebase Auth), Spielstand (Firestore), Farm-Server (Realtime Database)
-import { firebaseConfig } from './firebase-config.js';
+import * as CFG from './firebase-config.js';
+const firebaseConfig = CFG.firebaseConfig, appCheckKey = CFG.appCheckKey || ''; // appCheckKey (reCAPTCHA-v3-Websitesschlüssel) ist optional, siehe Anleitung
 
 const V = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const MAX_PLAYERS = 20, MAX_SERVERS = 50;
@@ -12,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210j', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210k', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -45,6 +46,7 @@ const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 
 const ERRORS = {
   'auth/invalid-credential': 'E-Mail oder Passwort ist falsch.',
+  'auth/too-many-requests': 'Zu viele Versuche. Bitte warte einen Moment.',
   'auth/email-already-in-use': 'Diese E-Mail ist schon registriert.',
   'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen.',
   'auth/invalid-email': 'Die E-Mail-Adresse ist ungültig.',
@@ -79,13 +81,30 @@ async function boot() {
     const [app, a, s, r] = await tmo(Promise.all(['app', 'auth', 'firestore', 'database'].map(n => import(`${V}firebase-${n}.js`))), 20000);
     A = a; S = s; R = r;
     const fb = app.initializeApp(firebaseConfig);
+    // App Check: nur echte Aufrufe von dieser Webseite werden akzeptiert (schützt vor Bots und Konsolen-Skripten). Nur aktiv, wenn appCheckKey in firebase-config.js steht.
+    if (appCheckKey) { try { const ac = await tmo(import(`${V}firebase-app-check.js`), 15000); ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaV3Provider(appCheckKey), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check:', e); } }
     auth = A.getAuth(fb); fs = S.initializeFirestore(fb, { experimentalForceLongPolling: true }); try { S.setLogLevel('error'); } catch { /* egal */ } db = R.getDatabase(fb); // Long-Polling statt WebChannel-Streams: stabil in Safari/iPad, mit VPN und Adblock
   } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
-    if (user && !NET.user) { NET.user = user; authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
+    if (user && !NET.user && !user.emailVerified) { NET.authState = 'out'; NET.showLogin = () => verifyScreen(user); verifyScreen(user); }
+    else if (user && !NET.user) { clearInterval(verifyTimer); NET.user = user; authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
     else if (!user && NET.user) location.reload();
     else if (!user) { NET.authState = 'out'; NET.showLogin = loginScreen; } // Anmeldefenster erst über den Menüknopf
   });
+}
+
+// E-Mail/Passwort-Konten müssen ihre Adresse bestätigen (Google-Konten sind schon bestätigt): so können Bots nicht massenhaft Konten anlegen
+let verifyTimer = null;
+function verifyScreen(user) {
+  screen(`<p>Bitte bestätige deine E-Mail-Adresse.<br>Wir haben eine Mail an <b>${(user.email || '').replace(/[<>&"]/g, '')}</b> geschickt. Schau auch im Spam-Ordner nach.</p>
+    <button id="chk">Ich habe bestätigt</button><button id="again" class="alt">Mail erneut senden</button><button id="out" class="link">Abmelden</button>`);
+  const check = async () => {
+    try { await user.reload(); if (user.emailVerified) { await user.getIdToken(true); clearInterval(verifyTimer); location.reload(); } else err('Noch nicht bestätigt.'); } catch (e) { err(nice(e)); }
+  };
+  on('#chk', check);
+  on('#again', () => A.sendEmailVerification(user).then(() => err('Mail wurde gesendet.')).catch(e => err(nice(e))));
+  on('#out', () => A.signOut(auth).then(() => location.reload()));
+  clearInterval(verifyTimer); verifyTimer = setInterval(async () => { try { await user.reload(); if (user.emailVerified) { await user.getIdToken(true); location.reload(); } } catch { /* später nochmal */ } }, 5000);
 }
 
 function loginScreen() {
@@ -98,7 +117,7 @@ function loginScreen() {
   const run = p => { err(''); p.catch(e => err(nice(e))); };
   on('#google', () => run(A.signInWithPopup(auth, new A.GoogleAuthProvider())));
   on('#login', () => run(A.signInWithEmailAndPassword(auth, mail(), pw())));
-  on('#register', () => run(A.createUserWithEmailAndPassword(auth, mail(), pw())));
+  on('#register', () => run(A.createUserWithEmailAndPassword(auth, mail(), pw()).then(c => A.sendEmailVerification(c.user).catch(() => {}))));
   on('#reset', () => run(A.sendPasswordResetEmail(auth, mail()).then(() => err('Falls das Konto existiert, kommt gleich eine E-Mail.'))));
   on('#back', hide);
 }
