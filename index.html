@@ -497,25 +497,25 @@ function petIcon(id,cx,cy,sz,t=0){const b=PETBOX[id]||[0,-10,24,24],k=sz/Math.ma
 function wrapTxt(s,x,y,mw,size,col,lh){g.font='bold '+size+'px "Trebuchet MS",system-ui,sans-serif';let line='',n=0;for(const w of s.split(' ')){const t=line?line+' '+w:w;if(g.measureText(t).width>mw&&line){txt(line,x,y+n*lh,size,col,'center',0);line=w;n++}else line=t}if(line)txt(line,x,y+n*lh,size,col,'center',0);return y+(n+1)*lh}
 function drawPets(){
  g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
- const w=Math.min(W-8,700),h=Math.min(H-8,W>H?400:600),x=(W-w)/2,y=(H-h)/2;buttons=[];
+ const w=Math.min(W-8,700),h=Math.min(H-8,W>H?430:680),x=(W-w)/2,y=(H-h)/2;buttons=[];
  box(x,y,w,h,18,'#fff6e0',4);txt('Haustiere',x+18,y+26,22,INK,'left',0);
  btn(x+w-96,y+8,86,34,'Zurück','#e8584f',()=>state='play');
  if(!P.pets.includes(petSel))petSel=P.pets.includes(P.pet)?P.pet:(P.pets[0]||'');
- const lw=Math.round(w*(W>H?.46:.5))-10,lx=x+10,ly=y+52,lh=h-62,sp=petBy(petSel),cx=lx+lw/2;
+ const lw=Math.round(w*(W>H?.48:.52))-10,lx=x+10,ly=y+52,lh=h-62,sp=petBy(petSel),cx=lx+lw/2;
  box(lx,ly,lw,lh,14,'#efe6ff',3);
- if(sp){const n=P.petn[sp.id]||1,on=P.pet==sp.id,rc=RAR[sp.rar],ib=Math.min(lw-20,lh*.34);
+ if(sp){const n=P.petn[sp.id]||1,on=P.pet==sp.id,rc=RAR[sp.rar],nb=Object.keys(sp.b).length,fixed=24+26+24+nb*28+54+10+44,dsc=lh-fixed-(lw-20)>40?60:0,ib=Math.max(64,Math.min(lw-20,lh-fixed-dsc));
   box(lx+10,ly+10,lw-20,ib,14,'#fff',2);g.save();g.beginPath();g.roundRect(lx+10,ly+10,lw-20,ib,14);g.clip();g.fillStyle=rc.c;g.globalAlpha=.22;g.fillRect(lx+10,ly+10,lw-20,ib);g.globalAlpha=1;g.restore();
   petIcon(sp.id,cx,ly+10+ib/2+(sp.fly?Math.sin(time*3)*3:0),ib*.7,time);
-  let yy=ly+10+ib+22;txt(sp.name,cx,yy,Math.min(24,lw/9),INK,'center',0);yy+=24;
+  let yy=ly+10+ib+20;txt(sp.name,cx,yy,Math.min(24,lw/9),INK,'center',0);yy+=24;
   box(cx-46,yy-12,92,24,12,rc.c,2);txt(rc.n,cx,yy+1,14,'#fff','center',3);yy+=26;
   txt('Besitz: '+n+'x',cx,yy,15,'#6b4a7a','center',0);yy+=24;
   const lab={hp:'Leben',dmg:'Schaden',spd:'Tempo',coin:'Münzen',mag:'Einsammeln'};
-  for(const[k,v]of Object.entries(sp.b)){box(lx+12,yy-13,lw-24,26,9,'#fff',0);txt(lab[k],lx+20,yy+1,14,INK,'left',0);txt(k=='mag'?'+'+v+' px':'+'+Math.round(v*100)+'%',lx+lw-20,yy+1,15,'#2e9c3c','right',0);yy+=30}
-  yy+=4;wrapTxt(PETDESC[sp.id]||sp.info,cx,yy,lw-28,13,'#6b4a7a',17);
+  for(const[k,v]of Object.entries(sp.b)){box(lx+12,yy-12,lw-24,24,9,'#fff',0);txt(lab[k],lx+20,yy+1,14,INK,'left',0);txt(k=='mag'?'+'+v+' px':'+'+Math.round(v*100)+'%',lx+lw-20,yy+1,15,'#2e9c3c','right',0);yy+=28}
+  if(dsc)wrapTxt(PETDESC[sp.id]||sp.info,cx,yy+8,lw-28,13,'#6b4a7a',17);
   btn(lx+10,ly+lh-54,lw-20,44,on?'Abwählen':'Ausrüsten',on?'#bfe6ff':'#5fc46a',()=>{P.pet=on?'':sp.id;refreshStats();pet.init=false;save()});
  }else txt('Noch kein Haustier',cx,ly+lh/2,15,'#6b4a7a','center',0);
  // rechts: Lager, ein Feld pro Exemplar
- const rx=lx+lw+10,rw=x+w-10-rx,ry=ly,rh=lh,cols=Math.max(3,Math.floor((rw-10)/52)),cs=Math.floor((rw-10-(cols-1)*6)/cols);
+ const rx=lx+lw+10,rw=x+w-10-rx,ry=ly,rh=lh,cols=Math.max(3,Math.floor((rw-10)/62)),cs=Math.floor((rw-10-(cols-1)*6)/cols);
  box(rx,ry,rw,rh,14,'#e9dfc9',3);
  const items=[];for(const p of [...PETS].sort((a,b)=>b.rar-a.rar))if(P.pets.includes(p.id))for(let i=0;i<(P.petn[p.id]||1);i++)items.push(p);
  const tr=Math.ceil(items.length/cols),total=tr*(cs+6)+4,max=Math.max(0,total-rh);stScroll=Math.max(0,Math.min(max,stScroll));
@@ -524,7 +524,7 @@ function drawPets(){
   if(by>ry+rh||by+cs<ry)return;const rc=RAR[p.rar],sel=petSel==p.id;
   buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{petSel=p.id}});
   box(bx,by,cs,cs,10,sel?'#d8f7c8':'#fff6e0',sel?4:2);g.fillStyle=rc.c;g.globalAlpha=.28;g.beginPath();g.roundRect(bx+3,by+cs-9,cs-6,6,3);g.fill();g.globalAlpha=1;
-  petIcon(p.id,bx+cs/2,by+cs/2-2,cs*.62);
+  petIcon(p.id,bx+cs/2,by+cs/2-2,cs*.92);
   if(P.pet==p.id&&items.findIndex(q=>q.id==p.id)==i){box(bx+cs-16,by-3,19,19,9,'#5fc46a',2);txt('✓',bx+cs-6.5,by+7,12,'#fff','center',0)}});
  g.restore();
  for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k];if(b.y+b.h/2<ry||b.y+b.h/2>ry+rh)buttons.splice(k,1)}
@@ -2000,7 +2000,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210q';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210r';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
