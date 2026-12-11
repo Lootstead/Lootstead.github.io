@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210o', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210q', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -155,7 +155,7 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.pet]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.pet]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
@@ -163,7 +163,7 @@ function keepBest(d, s) {
   for (const k of Object.keys(s)) if (!(k in o)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
   for (const k of ['owned', 'mounts', 'pets']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
   // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
-  for (const k of ['armor', 'spells', 'stars']) if (s[k] && typeof s[k] === 'object') {
+  for (const k of ['armor', 'spells', 'stars', 'petn']) if (s[k] && typeof s[k] === 'object') {
     o[k] = { ...(o[k] || {}) };
     for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
   }

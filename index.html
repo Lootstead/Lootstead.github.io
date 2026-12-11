@@ -140,11 +140,11 @@ function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04+petB('hp')));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','pet','dun','emo','sq','sqn'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','pet','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -458,16 +458,18 @@ function tryPet(chance){
  if(testMode||!P.cls||Math.random()>chance)return;
  const w=PETS.map(p=>1/Math.pow(1.9,p.rar));let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<PETS.length-1&&(r-=w[i])>0)i++;
  const p=PETS[i],dupe=P.pets.includes(p.id);
- if(dupe)P.coins+=RAR[p.rar].sell*3;else{P.pets=[...P.pets,p.id];if(!P.pet)P.pet=p.id;refreshStats()}
- petFound={p,dupe,t:5};jingle([523,659,784,1047,1319,1568]);save();
+ if(!dupe)P.pets=[...P.pets,p.id];P.petn[p.id]=(P.petn[p.id]||0)+1;if(!P.pet){P.pet=p.id;refreshStats()}
+ petFound={p,dupe,n:P.petn[p.id],t:5};jingle([523,659,784,1047,1319,1568]);save();
 }
 const pet={on:false,x:0,y:0,fx:1,mv:0};
+let petSide=1,petLX=0;
 function updatePet(dt){
  const p=myPet();pet.on=!!p;if(!p||!P.cls)return;
- const tx=P.x-P.fx*38-P.fy*14,ty=P.y-P.fy*30+P.fx*14+10;
+ if(Math.abs(P.x-petLX)>.4)petSide=P.x>petLX?1:-1;petLX=P.x;
+ const tx=P.x-petSide*34,ty=P.y+8;
  if(!pet.init||dist(pet,{x:tx,y:ty})>520){pet.x=tx;pet.y=ty;pet.init=true}
- const dx=tx-pet.x,dy=ty-pet.y,l=Math.hypot(dx,dy),k=Math.min(1,dt*(l>90?7:3.5));
- pet.mv=l>14?1:0;if(Math.abs(dx)>3)pet.fx=dx>0?1:-1;pet.x+=dx*k;pet.y+=dy*k;
+ const dx=tx-pet.x,dy=ty-pet.y,l=Math.hypot(dx,dy),k=1-Math.exp(-dt*(9+l*.1));
+ pet.mv=l>14?1:0;if(Math.abs(dx)>6)pet.fx=dx>0?1:-1;pet.x+=dx*k;pet.y+=dy*k;
 }
 function drawPetWorld(){const p=myPet();if(!p)return;const fl=p.fly?-18-Math.sin(time*3.4)*3:0;
  ell(pet.x,pet.y+1,9,3.5,'rgba(0,0,0,.22)',0);g.save();g.translate(pet.x,pet.y+fl);drawPetArt(p.id,time,pet.mv,pet.fx<0);g.restore()}
@@ -487,28 +489,47 @@ function drawPetArt(id,t,mv,flip,sc=1){
  else if(id=='miniwhale'){g.save();g.translate(-9,-11);g.rotate(Math.sin(t*5)*.3);shape('M0 0Q-7 -5 -9 -10Q-4 -2 -9 4Q-3 2 0 3Z','#2a52b0',2);g.restore();ell(0,-11,11,7,'#3f6fd8',2.5);shape('M-10 -9Q0 -2 10 -9Q9 -3 0 -2Q-9 -3 -10 -9Z','#9ec8ff',0);ell(6,-13,1.5,1.8,INK,0);shape('M3 -7Q7 -5 10 -8',null,1.5);icon('sparkle',-2,-18,6)}
  g.restore();
 }
+let petSel='';
+const PETDESC={slimey:'Wackelt fröhlich hinter dir her und hält dich ein bisschen robuster.',shroomy:'Ein neugieriger Pilz, der Beute für dich zusammenkehrt.',firefly:'Leuchtet im Dunkeln und macht dich flinker auf den Beinen.',frostpup:'Frisch aus dem Eisgebirge: beißt zu und wärmt dir trotzdem das Herz.',owlet:'Klug und aufmerksam, findet jede Münze am Wegesrand.',minimimic:'Sieht aus wie eine Truhe, schnappt aber nur nach Münzen.',minidrake:'Spuckt Funken und verleiht deinen Angriffen Feuerkraft.',ghostcat:'Schwebt lautlos und zieht Beute wie von Geisterhand an.',starfox:'Aus Sternenstaub geboren, stärkt Leben und Schlagkraft.',miniwhale:'Schwimmt durch die Luft und bringt kosmische Kraft mit.'};
+const PETBOX={slimey:[-.5,-7.5,23,17],shroomy:[-.5,-10.5,25,23],firefly:[-.5,-4.5,25,25],frostpup:[.5,-11,29,22],owlet:[-.5,-11.5,21,23],minimimic:[-.5,-10,19,20],minidrake:[-2,-12.5,28,19],ghostcat:[-3,-15.5,24,21],starfox:[-3.5,-11.5,37,23],miniwhale:[-3.5,-12.5,31,19]};
+// zeichnet ein Pet zentriert in ein Feld (Mitte cx,cy; passt in Größe sz)
+function petIcon(id,cx,cy,sz,t=0){const b=PETBOX[id]||[0,-10,24,24],k=sz/Math.max(b[2],b[3]);g.save();g.translate(cx-b[0]*k,cy-b[1]*k);drawPetArt(id,t,0,false,k);g.restore()}
+function wrapTxt(s,x,y,mw,size,col,lh){g.font='bold '+size+'px "Trebuchet MS",system-ui,sans-serif';let line='',n=0;for(const w of s.split(' ')){const t=line?line+' '+w:w;if(g.measureText(t).width>mw&&line){txt(line,x,y+n*lh,size,col,'center',0);line=w;n++}else line=t}if(line)txt(line,x,y+n*lh,size,col,'center',0);return y+(n+1)*lh}
 function drawPets(){
  g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
- const cols=W>H?3:2,rows=6/cols,w=Math.min(cols*210,W-16),h=Math.min(rows*190+70,H-16),x=(W-w)/2,y=(H-h)/2;buttons=[];
- box(x,y,w,h,18,'#fff6e0',4);txt('Haustiere',x+16,y+24,20,INK,'left',0);txt(P.pets.length+' / '+PETS.length,x+130,y+25,14,'#6b4a7a','left',0);
- btn(x+w-92,y+8,82,32,'Zurück','#e8584f',()=>state='play');
- const cw=(w-8*(cols+1))/cols,ch=(h-66-8*(rows-1))/rows,list=[...PETS].sort((a,b)=>b.rar-a.rar),tr=Math.ceil(list.length/cols),total=tr*(ch+8)-8,view=h-66,max=Math.max(0,total-view);
- stScroll=Math.max(0,Math.min(max,stScroll));const top=y+42,bot=y+h-16,n0=buttons.length;
- g.save();g.beginPath();g.rect(x+2,top,w-4,bot-top);g.clip();
- list.forEach((p,i)=>{const bx=x+8+(i%cols)*(cw+8),by=y+46+Math.floor(i/cols)*(ch+8)-stScroll,own=P.pets.includes(p.id),on=P.pet==p.id;
-  if(by>bot||by+ch<top)return;
-  box(bx,by,cw,ch,12,on?'#d8f7c8':own?'#efe6ff':'#d9d3e6',on?4:2);
-  g.save();g.translate(bx+cw/2,by+ch-62-(p.fly?10:0));
-  if(own)drawPetArt(p.id,time,0,false,2.1);else{drawPetArt(p.id,0,0,false,2.1);g.globalCompositeOperation='source-atop';g.fillStyle='#6b6480';g.fillRect(-40,-60,80,70);g.globalCompositeOperation='source-over'}
-  g.restore();
-  txt(own?p.name:'???',bx+cw/2,by+13,13,own?INK:'#6b6480','center',0);
-  const rc=RAR[p.rar];txt(rc.n,bx+cw/2,by+27,10,own?rc.c:'#8a84a0','center',own?3:0);
-  txt(own?p.info:'Noch nicht gefunden',bx+cw/2,by+ch-47,10,'#6b4a7a','center',0);
-  btn(bx+6,by+ch-36,cw-12,30,on?'Abwählen':own?'Auswählen':'Gesperrt',on?'#bfe6ff':own?'#5fc46a':'#c4bfd0',()=>{if(!own)return;P.pet=on?'':p.id;refreshStats();pet.init=false;save()});
- });
+ const w=Math.min(W-8,700),h=Math.min(H-8,W>H?400:600),x=(W-w)/2,y=(H-h)/2;buttons=[];
+ box(x,y,w,h,18,'#fff6e0',4);txt('Haustiere',x+18,y+26,22,INK,'left',0);
+ btn(x+w-96,y+8,86,34,'Zurück','#e8584f',()=>state='play');
+ if(!P.pets.includes(petSel))petSel=P.pets.includes(P.pet)?P.pet:(P.pets[0]||'');
+ const lw=Math.round(w*(W>H?.46:.5))-10,lx=x+10,ly=y+52,lh=h-62,sp=petBy(petSel),cx=lx+lw/2;
+ box(lx,ly,lw,lh,14,'#efe6ff',3);
+ if(sp){const n=P.petn[sp.id]||1,on=P.pet==sp.id,rc=RAR[sp.rar],ib=Math.min(lw-20,lh*.34);
+  box(lx+10,ly+10,lw-20,ib,14,'#fff',2);g.save();g.beginPath();g.roundRect(lx+10,ly+10,lw-20,ib,14);g.clip();g.fillStyle=rc.c;g.globalAlpha=.22;g.fillRect(lx+10,ly+10,lw-20,ib);g.globalAlpha=1;g.restore();
+  petIcon(sp.id,cx,ly+10+ib/2+(sp.fly?Math.sin(time*3)*3:0),ib*.7,time);
+  let yy=ly+10+ib+22;txt(sp.name,cx,yy,Math.min(24,lw/9),INK,'center',0);yy+=24;
+  box(cx-46,yy-12,92,24,12,rc.c,2);txt(rc.n,cx,yy+1,14,'#fff','center',3);yy+=26;
+  txt('Besitz: '+n+'x',cx,yy,15,'#6b4a7a','center',0);yy+=24;
+  const lab={hp:'Leben',dmg:'Schaden',spd:'Tempo',coin:'Münzen',mag:'Einsammeln'};
+  for(const[k,v]of Object.entries(sp.b)){box(lx+12,yy-13,lw-24,26,9,'#fff',0);txt(lab[k],lx+20,yy+1,14,INK,'left',0);txt(k=='mag'?'+'+v+' px':'+'+Math.round(v*100)+'%',lx+lw-20,yy+1,15,'#2e9c3c','right',0);yy+=30}
+  yy+=4;wrapTxt(PETDESC[sp.id]||sp.info,cx,yy,lw-28,13,'#6b4a7a',17);
+  btn(lx+10,ly+lh-54,lw-20,44,on?'Abwählen':'Ausrüsten',on?'#bfe6ff':'#5fc46a',()=>{P.pet=on?'':sp.id;refreshStats();pet.init=false;save()});
+ }else txt('Noch kein Haustier',cx,ly+lh/2,15,'#6b4a7a','center',0);
+ // rechts: Lager, ein Feld pro Exemplar
+ const rx=lx+lw+10,rw=x+w-10-rx,ry=ly,rh=lh,cols=Math.max(3,Math.floor((rw-10)/52)),cs=Math.floor((rw-10-(cols-1)*6)/cols);
+ box(rx,ry,rw,rh,14,'#e9dfc9',3);
+ const items=[];for(const p of [...PETS].sort((a,b)=>b.rar-a.rar))if(P.pets.includes(p.id))for(let i=0;i<(P.petn[p.id]||1);i++)items.push(p);
+ const tr=Math.ceil(items.length/cols),total=tr*(cs+6)+4,max=Math.max(0,total-rh);stScroll=Math.max(0,Math.min(max,stScroll));
+ const n0=buttons.length;g.save();g.beginPath();g.rect(rx+2,ry+2,rw-4,rh-4);g.clip();
+ items.forEach((p,i)=>{const bx=rx+5+(i%cols)*(cs+6),by=ry+6+Math.floor(i/cols)*(cs+6)-stScroll;
+  if(by>ry+rh||by+cs<ry)return;const rc=RAR[p.rar],sel=petSel==p.id;
+  buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{petSel=p.id}});
+  box(bx,by,cs,cs,10,sel?'#d8f7c8':'#fff6e0',sel?4:2);g.fillStyle=rc.c;g.globalAlpha=.28;g.beginPath();g.roundRect(bx+3,by+cs-9,cs-6,6,3);g.fill();g.globalAlpha=1;
+  petIcon(p.id,bx+cs/2,by+cs/2-2,cs*.62);
+  if(P.pet==p.id&&items.findIndex(q=>q.id==p.id)==i){box(bx+cs-16,by-3,19,19,9,'#5fc46a',2);txt('✓',bx+cs-6.5,by+7,12,'#fff','center',0)}});
  g.restore();
- for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k],c=b.y+b.h/2;if(c<top||c>bot)buttons.splice(k,1)}
- if(max>0){const bh=Math.max(30,view*view/total),by=y+46+(view-bh)*(stScroll/max);box(x+w-9,y+46,5,view,3,'rgba(43,29,46,.15)',0);box(x+w-9,by,5,bh,3,'#8a6bb0',0)}
+ for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k];if(b.y+b.h/2<ry||b.y+b.h/2>ry+rh)buttons.splice(k,1)}
+ if(!items.length)txt('Leer',rx+rw/2,ry+rh/2,15,'#8a7a6a','center',0);
+ if(max>0){const bh=Math.max(24,rh*rh/total);box(rx+rw-8,ry+4+(rh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
 }
 let stScroll=0,stDrag=null;
 function drawStable(){
@@ -1358,7 +1379,7 @@ function drawHUD(){
  emoHUD();button('menu',28,180,18,'gear','#fff6e0');if(isOwner()){button('admin',28,224,18,'crown','#ffc83d');button('tp',28,268,18,'portal','#bfe6ff')}
  if(P.mounts.length){const [mx,my]=H>500?[W-40,192]:[W-98,134];button('mount',mx,my,25,'mount',P.riding?'#8fe27a':'#ffd98a');if(!touchUI)txt('R',mx+19,my+19,12)}
  if(P.pets.length){const [px,py]=H>500?[W-40,248]:[W-154,134];button('pets',px,py,25,'paw',P.pet?'#ffb3d1':'#e6def2');if(!touchUI)txt('T',px+19,py+19,12)}
- if(petFound){const w=Math.min(300,W-24),x=W/2-w/2,y=H*.3,pf=petFound;petFound.t-=1/60;box(x,y,w,70,16,'rgba(43,29,46,.94)');g.save();g.translate(x+38,y+52);drawPetArt(pf.p.id,time,0,false,1.9);g.restore();txt(pf.dupe?'Haustier doppelt (Münzen)':'Neues Haustier!',x+72,y+22,12,RAR[pf.p.rar].c,'left',0);txt(pf.p.name,x+72,y+45,18,'#fff','left',0);if(pf.t<=0)petFound=null}
+ if(petFound){const w=Math.min(300,W-24),x=W/2-w/2,y=H*.3,pf=petFound;petFound.t-=1/60;box(x,y,w,70,16,'rgba(43,29,46,.94)');g.save();g.translate(x+38,y+52);drawPetArt(pf.p.id,time,0,false,1.9);g.restore();txt(pf.dupe?'Nochmal gezogen! x'+pf.n:'Neues Haustier!',x+72,y+22,12,RAR[pf.p.rar].c,'left',0);txt(pf.p.name,x+72,y+45,18,'#fff','left',0);if(pf.t<=0)petFound=null}
  if(found){const w=Math.min(300,W-24),x=W/2-w/2,y=H*.18,d=itemData(found.it),c=RAR[d.rar].c;box(x,y,w,64,16,'rgba(43,29,46,.92)');box(x+8,y+8,48,48,10,c);drawItem(found.it,x+32,y+32,44);txt((found.nw?{weapon:'Neue Waffe',armor:'Neue Rüstung',spell:'Neuer Zauber'}[found.it.kind]:found.it.kind=='spell'?'Zauber verstärkt':'Doppelt')+' · '+RAR[d.rar].n,x+68,y+22,12,c,'left',0);txt(d.name,x+68,y+43,17,'#fff','left',0)}
  const near=nearThing(),bx=W-62,by=H-70;
  if(touchUI){
@@ -1399,7 +1420,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],pet:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},pet:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -1784,7 +1805,7 @@ function drawAdmin(){
  if(!isOwner()){state='title';return}
  const list=[['+10.000 Münzen',()=>P.coins+=1e4],['+1 Mio. Münzen',()=>P.coins+=1e6],['+1 Level',()=>adminLevel(1)],['+10 Level',()=>adminLevel(10)],
   ['Alle Waffen',()=>{for(const w of POOL.weapon())if(!P.owned.includes(w.id))P.owned.push(w.id)}],['Alle Rüstungen',()=>{for(const a of ARMOR)P.armor[a.id]=P.armor[a.id]||1}],
-  ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Haustiere',()=>{P.pets=PETS.map(p=>p.id);if(!P.pet)P.pet='minidrake';refreshStats()}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
+  ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Haustiere',()=>{P.pets=PETS.map(p=>p.id);for(const q of PETS)P.petn[q.id]=Math.max(1,P.petn[q.id]||0);if(!P.pet)P.pet='minidrake';refreshStats()}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
   ['Heilen + Tränke',()=>{P.hp=P.max;P.pot=10}],['Unverwundbar: '+(P.god?'An':'Aus'),()=>P.god=!P.god],
   ['Elite rufen',()=>spawn('wolf',P.x+110,P.y,zoneLevel(P.x,P.y),true)],['Truhen auffüllen',()=>P.chestT={}],
   ['Dungeons frei',()=>P.dun=60],['Fortschritt auf 0',adminReset,'#ff9a8f']];
@@ -1979,7 +2000,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210o';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210q';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2247,6 +2268,7 @@ function applyData(o){
 API.restoreItems=d=>{
  if(testMode||!P.cls)return;
  for(const k of ['owned','mounts','pets'])if(Array.isArray(d[k]))P[k]=[...new Set([...P[k],...d[k]])];
+ if(d.petn&&typeof d.petn=='object')for(const[i,v] of Object.entries(d.petn))if(typeof v=='number')P.petn[i]=Math.max(P.petn[i]||0,v);
  for(const k of ['armor','spells','stars'])if(d[k])for(const [id,v] of Object.entries(d[k]))if(typeof v=='number')P[k][id]=Math.max(P[k][id]||0,v); // 'dup' nie: Doppelte werden verbraucht (Verschmelzen/Verkaufen)
  P.dun=Math.max(P.dun||0,d.dun||0);P.sword=Math.max(P.sword,d.sword||0);P.arm=Math.max(P.arm||0,d.arm||0);
  if(!P.mount&&d.mount)P.mount=d.mount;if(!P.pet&&d.pet)P.pet=d.pet;if(!Object.values(P.gear).some(Boolean)&&d.gear)P.gear={...d.gear};if(!P.slots.some(Boolean)&&d.slots)P.slots=[...d.slots];
