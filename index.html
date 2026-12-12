@@ -60,7 +60,7 @@ function road(x,y,x2,y2){
 }
 const VX=CX-12,VY=CY-11;
 const houses=[{x:VX+5,y:VY+5,c:'#e8584f'},{x:VX+16,y:VY+4,c:'#4f8de8'},{x:VX+20,y:VY+15,c:'#b564d9'}];
-const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',name:'Schmied Bruno',x:(VX+9)*T,y:(VY+15)*T},{id:'healer',name:'Heilerin Mimi',x:(VX+18)*T,y:(VY+9.5)*T},{id:'stable',name:'Stallmeisterin Rosa',x:(VX+6)*T,y:(VY+9.6)*T},{id:'market',name:'Marktstand',x:(VX+17)*T,y:(VY+15)*T}];
+const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',name:'Schmied Bruno',x:(VX+9)*T,y:(VY+15)*T},{id:'healer',name:'Heilerin Mimi',x:(VX+18)*T,y:(VY+9.5)*T},{id:'stable',name:'Stallmeisterin Rosa',x:(VX+6)*T,y:(VY+9.6)*T},{id:'market',name:'Marktstand',x:(VX+17)*T,y:(VY+15)*T},{id:'classer',name:'Wandelmeister Zoru',x:(VX+20.5)*T,y:(VY+12.6)*T}];
 const POSTN=['Jäger Finn','Händlerin Lola','Wächter Otto','Kräuterfrau Hanna','Späher Pip','Fischerin Mara','Köhler Bert','Bäckerin Rike','Ritter Konrad','Mönch Tomu','Kartograf Ludo','Wirtin Greta','Imker Sven','Schäferin Lena','Zwerg Brox','Pilzsammler Ole'];
 const BD={x:CX+2,y:CY-4},BDC={x:(CX+3)*T,y:(CY-3.1)*T};
 const spawnPos=()=>({x:CX*T,y:CY*T});
@@ -68,7 +68,7 @@ function setWorld(name){
  if(name===worldName)return;
  if(DG){dgCollect();DG=null;state='play'}
  worldName=name;worldSeed=2166136261;for(const c of 'lootstead-'+name)worldSeed=Math.imul(worldSeed^c.charCodeAt(0),16777619)|0;
- chests=[];bosses=[];npcs.length=5;deadUntil.clear();obj.fill(0);
+ chests=[];bosses=[];npcs.length=6;deadUntil.clear();obj.fill(0);
  // 1. Biome, Seen, Pflanzen
  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
   const k=id(x,y),b=biomeAt(x,y),B=BIOMES[b],village=Math.hypot(x-CX,y-CY)<22;biomes[k]=b;map[k]=B.ground;
@@ -140,11 +140,11 @@ function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04+petB('hp')));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','mkl','mkd','mkp','pet','dun','emo','sq','sqn'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','mkl','mkd','mkp','ccn','pet','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -195,6 +195,7 @@ const JOBS=[{kind:'slime',need:8,coins:45,text:'Schleime (Wiese)'},{kind:'shroom
 const job=()=>{const j=JOBS[P.job%JOBS.length];return{...j,need:j.need*2+Math.floor(P.lvl/4),coins:Math.round(j.coins*(1+P.lvl*.25))}};
 function reward(c,x,p){P.coins+=Math.round(c*(1+petB('coin')));gainXP(x);P.pot+=p;jingle([523,659,784,1047])}
 function interactNPC(n){
+ if(n.id=='classer'){openReclass();return}
  if(n.id=='market'){openMarket();return}
  if(n.id=='stable'){talkStable(n)}
  else if(n.id=='elder'){
@@ -290,7 +291,7 @@ function dodge(){if(P.dcd>0||P.riding)return;P.dcd=.9;P.dash=.18;P.inv=Math.max(
 function drink(){if(P.pcd>0)return;if(P.pot<=0){say('Keine Tränke');return}if(P.hp>=P.max){say('Du bist topfit');return}P.pot--;P.pcd=6;const v=Math.round(P.max*.45);P.hp=Math.min(P.max,P.hp+v);float(P.x,P.y-40,'+'+v,'#7dff8a');jingle([500,750])}
 function nearThing(){
  if(DG&&DG.done&&!DG.result){const q=dgPortalPos();if(dist(q,P)<95)return{label:'Dungeon verlassen',fn:dgWin,o:q}}
- for(const n of npcs)if(dist(n,P)<70)return{label:n.id=='market'?'Markt':'Reden',fn:()=>interactNPC(n),o:n};
+ for(const n of npcs)if(dist(n,P)<70)return{label:n.id=='market'?'Markt':n.id=='classer'?'Klasse wechseln':'Reden',fn:()=>interactNPC(n),o:n};
  if(dist(BDC,P)<100)return{label:'Bestenliste',fn:openBoard,o:BDC};
  for(const c of chests)if(chestReady(c)&&dist(c,P)<62){const q=CH_T[chestTier(c)];return P.lvl<q.lvl?{label:q.n+': Level '+q.lvl+' nötig',o:c,fn:()=>say(q.n+' braucht Level '+q.lvl)}:{label:q.n+' öffnen',o:c,fn:()=>openChest(c)}}
  return null;
@@ -715,6 +716,69 @@ function drawMarket(){
  if(mk.note&&time<mk.nt)txt(mk.note,x+w/2,y+h-16,14,INK,'center',0);
 }
 const mkSame=(o,s)=>o.kind==s.kind&&(o.kind=='pick'?o.key==s.key:o.r.id==s.r.id);
+/* ---------- Klassenwandler ---------- */
+const RC_PRICE=100000,rc={ph:'pick',to:'',t0:0,from:'',done:false};
+function openReclass(){
+ if(testMode){say('Im Admin-Testmodus gesperrt');return}
+ if(!P.cls)return;
+ state='reclass';rc.ph='pick';rc.to='';joy=null;held=null;beep(520,.06,'triangle',.06);
+}
+function rcGo(){
+ if(rc.ph!='pick'||!rc.to||rc.to==P.cls||testMode)return;
+ if(P.coins<RC_PRICE){say('Zu wenig Münzen');return}
+ const ratio=P.hp/Math.max(1,P.max);
+ rc.from=P.cls;P.coins-=RC_PRICE;P.cls=rc.to;P.ccn=(P.ccn||0)+1;P.max=maxHP(P.cls);P.hp=Math.max(1,Math.round(P.max*ratio));refreshStats();save();
+ rc.ph='anim';rc.t0=time;rc.done=false;rc.fl=false;
+}
+function drawReclass(){
+ g.fillStyle='rgba(22,14,40,.84)';g.fillRect(0,0,W,H);buttons=[];
+ if(rc.ph=='anim'){drawReclassAnim();return}
+ const tall=W<H,keys=Object.keys(CLASSES),w=Math.min(W-10,560),h=Math.min(H-10,tall?640:420),x=(W-w)/2,y=(H-h)/2;
+ box(x,y,w,h,18,'#fff6e0',4);txt('Klassenwandler',x+18,y+26,22,INK,'left',0);
+ btn(x+w-96,y+8,86,34,'Zurück','#e8584f',()=>state='play');
+ txt(fmtC(P.coins),x+w-110,y+62,15,P.coins>=RC_PRICE?'#b8860b':'#c0303c','right',0);icon('coin',x+w-98,y+62,15);
+ txt('Waffen, Level und alles andere bleiben.',x+18,y+62,13,'#6b4a7a','left',0);
+ const gh=h-170,cw=tall?w-20:Math.floor((w-20-16)/3),ch=tall?Math.floor((gh-16)/3):gh;
+ keys.forEach((id,i)=>{
+  const c=CLASSES[id],cx=tall?x+10:x+10+i*(cw+8),cy=tall?y+80+i*(ch+8):y+80,cur=id==P.cls,sel=rc.to==id;
+  box(cx,cy,cw,ch,14,cur?'#d9d3e6':sel?'#d8f7c8':'#fff6e0',sel?5:3);
+  box(cx+6,cy+6,tall?ch-12:cw-12,tall?ch-12:ch*.45,11,c.col,0);
+  const hx=tall?cx+6+(ch-12)/2:cx+cw/2,hy=tall?cy+ch*.62:cy+ch*.34,s=tall?Math.min(1.2,ch/105):Math.min(1.7,ch/170);
+  g.save();g.translate(hx,hy);g.scale(s,s);ell(0,13,20,7,'rgba(30,20,40,.25)',0);drawHero('down',false,0,0,1.57,id,P.gear);g.restore();
+  const tx=tall?cx+ch+2:cx+10,ty=tall?cy+22:cy+ch*.45+28,tw=tall?cw-ch-10:cw-20;
+  txt(c.name,tx,ty,17,INK,'left',0);wrap(c.desc,tw,12).forEach((l,j)=>txt(l,tx,ty+20+j*15,12,INK,'left',0));
+  if(cur){box(cx+cw-78,cy+8,70,20,10,'#8a6bb0',2);txt('Aktuell',cx+cw-43,cy+18,12,'#fff','center',2)}
+  else buttons.push({x:cx,y:cy,w:cw,h:ch,fn:()=>{rc.to=id}});
+ });
+ const ok=!!rc.to&&P.coins>=RC_PRICE;
+ btn(x+14,y+h-54,w-28,44,rc.to?(P.coins>=RC_PRICE?'Zu '+CLASSES[rc.to].name+' wechseln · '+fmtC(RC_PRICE):'Zu wenig Münzen ('+fmtC(RC_PRICE)+')'):'Wähle eine neue Klasse',ok?'#ffb627':'#c4bfd0',()=>{if(ok)rcGo()});
+}
+function drawReclassAnim(){
+ const T=time-rc.t0,cx=W/2,cy=H*.46,from=CLASSES[rc.from],to=CLASSES[P.cls],mid=1.7,
+  mix=(a,b,k)=>{const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),A=p(a),B=p(b);return'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*k)).join(',')+')'};
+ if(T>mid&&!rc.fl){rc.fl=true;shake=.5;jingle([523,659,784,1047,1319,1568]);}
+ // Hintergrundglühen
+ const col=T<mid?from.col:to.col;
+ const gr=g.createRadialGradient(cx,cy,10,cx,cy,Math.max(W,H)*.6);gr.addColorStop(0,col);gr.addColorStop(1,'rgba(22,14,40,0)');g.save();g.globalAlpha=Math.min(.65,.15+T*.3);g.fillStyle=gr;g.fillRect(0,0,W,H);g.restore();
+ // Strudel: Funken ziehen nach innen (vor dem Blitz), danach explodieren sie nach außen
+ const N=46;for(let i=0;i<N;i++){
+  const a0=i/N*TAU,sp=1+i%3*.35;let r,a,al=1;
+  if(T<mid){const k=T/mid;r=(1-k*k)*Math.min(W,H)*.48*(.6+.4*((i*7)%5)/4);a=a0+k*6*sp}
+  else{const k=Math.min(1,(T-mid)/1.1);r=k*Math.min(W,H)*.55*(.5+.5*((i*5)%7)/6);a=a0+k*1.5;al=1-k}
+  if(al<=0)continue;g.save();g.globalAlpha=al;const c=T<mid?mix(from.col,to.col,T/mid):to.col;
+  g.translate(cx+Math.cos(a)*r,cy+Math.sin(a)*r*.8);g.rotate(a+time*3);g.fillStyle=c;g.strokeStyle=INK;g.lineWidth=2;
+  g.beginPath();g.moveTo(0,-8);g.lineTo(3,-2);g.lineTo(9,0);g.lineTo(3,2);g.lineTo(0,8);g.lineTo(-3,2);g.lineTo(-9,0);g.lineTo(-3,-2);g.closePath();g.fill();g.stroke();g.restore()}
+ // Ringe
+ for(let i=0;i<3;i++){const k=((T*.9+i/3)%1);g.save();g.globalAlpha=(T<mid?k:1-k)*.7;g.lineWidth=5;g.strokeStyle=T<mid?mix(from.col,to.col,T/mid):to.col;g.beginPath();g.ellipse(cx,cy+30,(T<mid?1-k:k)*150+20,(T<mid?1-k:k)*54+8,0,0,TAU);g.stroke();g.restore()}
+ // Held: dreht sich schneller und schwebt, wechselt beim Blitz
+ const spin=T<mid?Math.pow(T/mid,2.2)*14:0,sx=T<mid?Math.cos(spin*TAU/2):1,lift=Math.sin(Math.min(T,mid)/mid*Math.PI)*-26,scl=3+(T<mid?T/mid*.6:Math.max(0,.6-(T-mid)*.8));
+ g.save();g.translate(cx,cy+40+lift);g.scale(Math.abs(sx)>.12?sx*scl:.12*Math.sign(sx||1)*scl,scl);
+ g.globalAlpha=T<mid?1:1;ell(0,13,20,7,'rgba(0,0,0,.3)',0);drawHero('down',false,0,0,1.57,T<mid?rc.from:P.cls,P.gear);g.restore();
+ // Blitz
+ const f=T-mid;if(f>-.12&&f<.7){g.save();g.globalAlpha=Math.max(0,1-Math.abs(f-.1)/(f<.1?.22:.6));g.fillStyle='#fff';g.fillRect(0,0,W,H);g.restore()}
+ if(T>mid+.2){const k=Math.min(1,(T-mid-.2)/.5);g.save();g.globalAlpha=k;txt('Du bist jetzt',cx,H*.14,20,'#fff','center',5);txt(to.name+'!',cx,H*.14+38,Math.min(38,W/9),to.col,'center',8);g.restore()}
+ if(T>mid+1.4){rc.done=true;txt('Tippe zum Fortfahren',cx,H*.82,16,'#fff','center',5);buttons.push({x:0,y:0,w:W,h:H,fn:()=>{state='play';say('Neue Klasse: '+to.name)}})}
+}
 let stScroll=0,stDrag=null;
 function drawStable(){
  g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
@@ -947,6 +1011,7 @@ addEventListener('keydown',e=>{
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
  if(state=='stable'||state=='pets'||state=='market'){if(k=='e'||k=='escape'||k=='t')state='play';return}
+ if(state=='reclass'){if((k=='escape'||k=='e')&&rc.ph=='pick')state='play';if(rc.ph=='anim'&&rc.done)state='play';return}
  if(state=='smith'){if(k=='e'||k=='escape')closeSmith();return}
  if(state=='board'){if(k=='e'||k=='escape')closeBoard();return}
  if(state=='emotes'){if(k=='c'||k=='escape')closeEmoEquip();return}
@@ -1474,6 +1539,12 @@ function drawBody(e){
  if(e.hp<e.max&&e.kind!='king'){box(e.x-18,e.y-r-24,36,7,3,'#4a2f4f',2);g.fillStyle='#ff5d5d';g.fillRect(e.x-16,e.y-r-22.5,32*Math.max(0,e.hp/e.max),4)}
 }
 function drawNPC(n){
+ if(n.id=='classer'){const b=Math.sin(time*2.2)*3;shadow(n.x,n.y+13,18);g.save();g.translate(n.x,n.y+b);
+  poly([[-18,16],[-11,-10],[11,-10],[18,16]],'#5b3aa8');box(-12,-2,24,5,2,'#ffd23f',1.5);ell(0,-22,14,13,'#ffd2a8');eyes(0,-22,5,3);
+  poly([[-17,-28],[0,-62],[17,-28]],'#7a4fd0');box(-19,-31,38,7,3,'#ffd23f',2);icon('star',0,-45,11);icon('sparkle',-7,-38,7);
+  g.restore();
+  const hu=(time*90)%360;g.save();g.translate(n.x+26,n.y-14+Math.sin(time*3)*4);g.globalAlpha=.35;g.fillStyle='hsl('+hu+',90%,70%)';g.beginPath();g.arc(0,0,14,0,TAU);g.fill();g.globalAlpha=1;g.beginPath();g.arc(0,0,8,0,TAU);g.fillStyle='hsl('+hu+',90%,65%)';g.fill();g.lineWidth=2.5;g.strokeStyle=INK;g.stroke();ell(-2,-3,2.5,2,'#fff',0);g.restore();
+  txt(n.name,n.x,n.y+30,12);return}
  if(n.id=='market'){drawMarketStall(n);return}
  if(n.id=='smith'){drawSmithNPC(n);return}
  if(n.po){const i=n.po.i,b=Math.sin(time*2.5+n.x)*2;shadow(n.x,n.y+13,17);g.save();g.translate(n.x,n.y+b);
@@ -1605,7 +1676,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},pet:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -2185,7 +2256,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210x';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210y';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2608,6 +2679,7 @@ function render(){
  if(state=='gift'){buttons=[];drawGift();return}
  if(state=='pets'){drawPets();return}
  if(state=='market'){drawMarket();return}
+ if(state=='reclass'){drawReclass();return}
  if(state=='bug'){buttons=[];drawBug();return}
  if(state=='title'||state=='settings'||state=='account'){buttons=[];if(state=='title')drawTitle();else if(state=='settings')drawSettings();else drawAccount();return}
  if(state=='select'){drawSelect();return}
