@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1210s', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1210x', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -155,12 +155,12 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.pet]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.pet, d.mkl, d.mkd, d.mkp]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
   const o = JSON.parse(JSON.stringify(d));
-  for (const k of Object.keys(s)) if (!(k in o)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
+  for (const k of Object.keys(s)) if (!(k in o) && !['mkl', 'mkd', 'mkp'].includes(k)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
   for (const k of ['owned', 'mounts', 'pets']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
   // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
   for (const k of ['armor', 'spells', 'stars', 'petn']) if (s[k] && typeof s[k] === 'object') {
@@ -383,6 +383,12 @@ async function loadAccount() {
 
 NET.lock = lock;
 // Admin-Testmodus beenden: erst den echten Stand fertig speichern, dann neu laden
+// Wartet, bis der aktuelle Stand sicher in der Cloud liegt (true) oder es nicht klappt (false)
+NET.flush = async function () {
+  const t0 = Date.now();
+  for (let i = 0; i < 6 && dirty && !locked && Date.now() - t0 < 12000; i++) { await Promise.race([push(), new Promise(r => setTimeout(r, 4000))]); await new Promise(r => setTimeout(r, 150)); }
+  return !dirty && !locked;
+};
 NET.reload = async function () {
   const t0 = Date.now(); // höchstens ~5 s warten; der Stand liegt zusätzlich lokal und wird nach dem Neuladen nachgereicht
   for (let i = 0; i < 3 && dirty && !locked && Date.now() - t0 < 5000; i++) { await Promise.race([push(), new Promise(r => setTimeout(r, 3500))]); await new Promise(r => setTimeout(r, 150)); }
@@ -737,6 +743,73 @@ NET.sendGifts = async function (uids, coins, text) {
   return res;
 };
 // Empfänger: Geschenk öffnen. Erst wird es in der Cloud entfernt, erst danach gibt es die Münzen (so kann es nie doppelt eingelöst werden).
+
+// ---------- Markt: Angebote liegen in der Realtime Database (für alle Server gleich) ----------
+// market/{id} = { s: Verkäufer-UID, n: Name, k: 'w'|'a', i: Gegenstands-ID, p: Preis, t: Zeit, b?: Käufer-UID }
+const mkOk = () => { if (!NET.user || !NET.ready || locked) throw new Error('offline'); };
+NET.marketList = async function () {
+  mkOk();
+  const snap = await R.get(R.query(r('market'), R.orderByChild('t'), R.limitToLast(120)));
+  const rows = [];
+  const add = (id, v) => { if (v && typeof v.s === 'string' && typeof v.i === 'string' && (v.k === 'w' || v.k === 'a') && v.p >= 1) rows.push({ id, s: v.s, n: String(v.n || '?'), k: v.k, i: v.i, p: Math.floor(v.p), t: v.t || 0, b: v.b || null }); };
+  if (snap.forEach) snap.forEach(c => { add(c.key, c.val()) }); else for (const [k, v] of Object.entries(snap.val() || {})) add(k, v);
+  return rows.sort((a, b) => b.t - a.t);
+};
+NET.marketMine = async function () {
+  mkOk();
+  const snap = await R.get(R.query(r('market'), R.orderByChild('s'), R.equalTo(NET.user.uid)));
+  const rows = [];
+  for (const [k, v] of Object.entries(snap.val() || {})) if (v && (v.k === 'w' || v.k === 'a') && v.p >= 1) rows.push({ id: k, s: v.s, n: v.n, k: v.k, i: String(v.i), p: Math.floor(v.p), t: v.t || 0, b: v.b || null });
+  return rows.sort((a, b) => b.t - a.t);
+};
+NET.marketKey = () => { mkOk(); return R.push(r('market')).key; };
+NET.marketPut = async function (key, k, i, p) {
+  mkOk();
+  p = Math.floor(p);
+  if (!(k === 'w' || k === 'a') || typeof i !== 'string' || i.length > 12 || !(p >= 1 && p <= 1e9)) throw new Error('bad');
+  await R.set(r('market/' + key), { s: NET.user.uid, n: NET.name, k, i, p, t: R.serverTimestamp() });
+};
+// Kauf: EIN gemeinsames Update. Das Angebot wird als verkauft markiert, der Käufer bekommt eine Quittung und der Verkäufer eine Auszahlung.
+// Die Regeln erlauben das Markieren nur, wenn beides im selben Update mitgeschrieben wird, und nur einmal.
+NET.marketBuy = async function (id) {
+  mkOk();
+  const me = NET.user.uid, v = (await R.get(r('market/' + id))).val();
+  if (!v || v.b || v.s === me || !(v.p >= 1)) throw new Error('weg');
+  const t = Date.now(), rec = { k: v.k, i: String(v.i), p: Math.floor(v.p), s: v.s, t }, pay = { k: v.k, i: String(v.i), p: Math.floor(v.p), b: me, t };
+  try { await R.update(R.ref(db), { ['market/' + id + '/b']: me, ['receipts/' + me + '/' + id]: rec, ['payouts/' + v.s + '/' + id]: pay }); }
+  catch (e) { console.warn('Kauf', e?.code || e); throw new Error('weg'); }
+  return rec;
+};
+// Zurückholen: nur, solange noch nicht verkauft (Transaktion)
+NET.marketTake = async function (id) {
+  mkOk();
+  let saw = null;
+  const res = await R.runTransaction(r('market/' + id), cur => {
+    saw = cur;
+    if (!cur) return null;
+    if (cur.s !== NET.user.uid || cur.b) return;
+    return null;
+  }, { applyLocally: false });
+  if (!res.committed || !saw || saw.s !== NET.user.uid || saw.b) throw new Error('weg');
+  return { k: saw.k, i: String(saw.i), p: Math.floor(saw.p) };
+};
+// Alles, was der Spieler für den Abgleich braucht: Quittungen (gekauft), Auszahlungen (verkauft), eigene Angebote
+NET.marketSync = async function () {
+  mkOk();
+  const me = NET.user.uid, [rc, pa, mi] = await Promise.all([R.get(r('receipts/' + me)), R.get(r('payouts/' + me)), R.get(R.query(r('market'), R.orderByChild('s'), R.equalTo(me)))]);
+  const ok = v => v && (v.k === 'w' || v.k === 'a') && typeof v.i === 'string' && v.p >= 1;
+  const out = { receipts: [], payouts: [], listings: {} };
+  for (const [id, v] of Object.entries(rc.val() || {})) if (ok(v)) out.receipts.push({ id, k: v.k, i: v.i, p: Math.floor(v.p) });
+  for (const [id, v] of Object.entries(pa.val() || {})) if (ok(v)) out.payouts.push({ id, k: v.k, i: v.i, p: Math.floor(v.p) });
+  for (const [id, v] of Object.entries(mi.val() || {})) if (v) out.listings[id] = { b: v.b || null };
+  return out;
+};
+// Erledigte Belege/Angebote entfernen (nur eigene)
+NET.marketDel = async function (kind, id) {
+  mkOk();
+  if (!['receipts', 'payouts', 'market'].includes(kind) || !/^[-\w]{3,40}$/.test(id)) throw new Error('bad');
+  await R.remove(r(kind === 'market' ? 'market/' + id : kind + '/' + NET.user.uid + '/' + id));
+};
 const claiming = new Set();
 NET.claimGift = async function (id) {
   if (!NET.user || !NET.ready || claiming.has(id)) throw new Error('busy');
@@ -748,5 +821,5 @@ NET.claimGift = async function (id) {
     return Math.min(1e9, Math.floor(g.c));
   } finally { claiming.delete(id); }
 };
-for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer', 'sendGifts', 'claimGift']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
+for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer', 'sendGifts', 'claimGift', 'marketList', 'marketMine', 'marketSell', 'marketBuy', 'marketTake', 'marketKey', 'marketPut', 'marketSync', 'marketDel', 'flush']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
 boot();

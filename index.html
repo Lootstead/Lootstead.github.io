@@ -60,7 +60,7 @@ function road(x,y,x2,y2){
 }
 const VX=CX-12,VY=CY-11;
 const houses=[{x:VX+5,y:VY+5,c:'#e8584f'},{x:VX+16,y:VY+4,c:'#4f8de8'},{x:VX+20,y:VY+15,c:'#b564d9'}];
-const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',name:'Schmied Bruno',x:(VX+9)*T,y:(VY+15)*T},{id:'healer',name:'Heilerin Mimi',x:(VX+18)*T,y:(VY+9.5)*T},{id:'stable',name:'Stallmeisterin Rosa',x:(VX+6)*T,y:(VY+9.6)*T}];
+const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',name:'Schmied Bruno',x:(VX+9)*T,y:(VY+15)*T},{id:'healer',name:'Heilerin Mimi',x:(VX+18)*T,y:(VY+9.5)*T},{id:'stable',name:'Stallmeisterin Rosa',x:(VX+6)*T,y:(VY+9.6)*T},{id:'market',name:'Marktstand',x:(VX+17)*T,y:(VY+15)*T}];
 const POSTN=['Jäger Finn','Händlerin Lola','Wächter Otto','Kräuterfrau Hanna','Späher Pip','Fischerin Mara','Köhler Bert','Bäckerin Rike','Ritter Konrad','Mönch Tomu','Kartograf Ludo','Wirtin Greta','Imker Sven','Schäferin Lena','Zwerg Brox','Pilzsammler Ole'];
 const BD={x:CX+2,y:CY-4},BDC={x:(CX+3)*T,y:(CY-3.1)*T};
 const spawnPos=()=>({x:CX*T,y:CY*T});
@@ -68,7 +68,7 @@ function setWorld(name){
  if(name===worldName)return;
  if(DG){dgCollect();DG=null;state='play'}
  worldName=name;worldSeed=2166136261;for(const c of 'lootstead-'+name)worldSeed=Math.imul(worldSeed^c.charCodeAt(0),16777619)|0;
- chests=[];bosses=[];npcs.length=4;deadUntil.clear();obj.fill(0);
+ chests=[];bosses=[];npcs.length=5;deadUntil.clear();obj.fill(0);
  // 1. Biome, Seen, Pflanzen
  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
   const k=id(x,y),b=biomeAt(x,y),B=BIOMES[b],village=Math.hypot(x-CX,y-CY)<22;biomes[k]=b;map[k]=B.ground;
@@ -140,11 +140,11 @@ function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04+petB('hp')));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','pet','dun','emo','sq','sqn'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','mkl','mkd','mkp','pet','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -195,6 +195,7 @@ const JOBS=[{kind:'slime',need:8,coins:45,text:'Schleime (Wiese)'},{kind:'shroom
 const job=()=>{const j=JOBS[P.job%JOBS.length];return{...j,need:j.need*2+Math.floor(P.lvl/4),coins:Math.round(j.coins*(1+P.lvl*.25))}};
 function reward(c,x,p){P.coins+=Math.round(c*(1+petB('coin')));gainXP(x);P.pot+=p;jingle([523,659,784,1047])}
 function interactNPC(n){
+ if(n.id=='market'){openMarket();return}
  if(n.id=='stable'){talkStable(n)}
  else if(n.id=='elder'){
   const j=job();
@@ -265,13 +266,14 @@ function strike(e,d,nx,ny){
 function shoot(kind,dmg,speed,life,r){shots.push({x:P.x+P.fx*22,y:P.y-12+P.fy*22,vx:P.fx*speed,vy:P.fy*speed,t:life,mine:true,r,dmg,kind,col:kind=='fire'?'#ff7a2b':weapon().col})}
 function attack(){
  if(P.cd>0||!dismount())return;
- if(P.cls=='warrior'){
+ const wc=weapon().cls;
+ if(wc=='warrior'){
   aim(90);P.cd=.4*weapon().spd;P.atk=.2;beep(420,.09,'triangle',.05,-250);
   for(const e of enemies){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;
    if(d<66+e.r&&(dx*P.fx+dy*P.fy)/d>.15)strike(e,power()*1.1*weapon().spd,dx/d,dy/d)}
  }else{
   aim(300);P.atk=.2;
-  if(P.cls=='mage'){P.cd=.5*weapon().spd;shoot('bolt',power()*1.15*weapon().spd,420,.8,8);beep(700,.09,'sine',.07,-300)}
+  if(wc=='mage'){P.cd=.5*weapon().spd;shoot('bolt',power()*1.15*weapon().spd,420,.8,8);beep(700,.09,'sine',.07,-300)}
   else{P.cd=.46*weapon().spd;shoot('light',power()*.9*weapon().spd,370,.75,9);beep(880,.1,'sine',.06,200)}
  }
 }
@@ -288,7 +290,7 @@ function dodge(){if(P.dcd>0||P.riding)return;P.dcd=.9;P.dash=.18;P.inv=Math.max(
 function drink(){if(P.pcd>0)return;if(P.pot<=0){say('Keine Tränke');return}if(P.hp>=P.max){say('Du bist topfit');return}P.pot--;P.pcd=6;const v=Math.round(P.max*.45);P.hp=Math.min(P.max,P.hp+v);float(P.x,P.y-40,'+'+v,'#7dff8a');jingle([500,750])}
 function nearThing(){
  if(DG&&DG.done&&!DG.result){const q=dgPortalPos();if(dist(q,P)<95)return{label:'Dungeon verlassen',fn:dgWin,o:q}}
- for(const n of npcs)if(dist(n,P)<70)return{label:'Reden',fn:()=>interactNPC(n),o:n};
+ for(const n of npcs)if(dist(n,P)<70)return{label:n.id=='market'?'Markt':'Reden',fn:()=>interactNPC(n),o:n};
  if(dist(BDC,P)<100)return{label:'Bestenliste',fn:openBoard,o:BDC};
  for(const c of chests)if(chestReady(c)&&dist(c,P)<62){const q=CH_T[chestTier(c)];return P.lvl<q.lvl?{label:q.n+': Level '+q.lvl+' nötig',o:c,fn:()=>say(q.n+' braucht Level '+q.lvl)}:{label:q.n+' öffnen',o:c,fn:()=>openChest(c)}}
  return null;
@@ -550,6 +552,169 @@ function drawPets(){
  if(!items.length)txt('Leer',rx+rw/2,ry+rh/2,15,'#8a7a6a','center',0);
  if(max>0){const bh=Math.max(24,rh*rh/total);box(rx+rw-8,ry+4+(rh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
 }
+/* ---------- Markt ---------- */
+const mk={tab:0,sel:null,pick:false,buy:[],mine:[],load:false,err:'',busy:false,note:'',nt:0,got:0};
+const mkNote=s=>{mk.note=s;mk.nt=time+4};
+const mkIt=(k,i)=>{const it={kind:k=='w'?'weapon':'armor',id:i},d=itemData(it);return d?{it,d}:null};
+const mkClass={warrior:'Krieger',mage:'Magier',healer:'Heiler'};
+const fmtC=n=>Math.floor(n).toLocaleString('de-DE');
+function openMarket(){
+ if(testMode){say('Im Admin-Testmodus gesperrt');return}
+ if(!NETS()||!NET.ready){say('Zum Handeln musst du angemeldet sein');return}
+ state='market';mk.sel=null;mk.pick=false;mk.note='';joy=null;held=null;stScroll=0;beep(520,.06,'triangle',.06);mkLoad();
+}
+// ---- Treuhand: mkl = Items, die gerade im Angebot sind (aus dem Bestand genommen, im Spielstand verwahrt); mkd/mkp = bereits verbuchte Quittungen/Auszahlungen
+const mkPending=new Set(),mkKey=(k,i)=>k=='a'?'a'+i:i;
+let mkSyncing=false,mkSyncT=8;
+const mkMaps=()=>{P.mkl=P.mkl||{};P.mkd=P.mkd||{};P.mkp=P.mkp||{}};
+async function mkApplyReceipt(x){
+ mkMaps();
+ if(!P.mkd[x.id]){
+  if(!mkIt(x.k,x.i))return;
+  P.coins=Math.max(0,P.coins-x.p);giveItem({kind:x.k=='w'?'weapon':'armor',id:x.i});refreshStats();P.mkd[x.id]=1;save();
+  mkNote('Gekauft: '+mkIt(x.k,x.i).d.name);jingle([523,784,1047,1319]);
+ }
+ if(!await NET.flush())return; // erst wenn der Kauf sicher gespeichert ist, wird die Quittung gelöscht
+ try{await NET.marketDel('receipts',x.id);delete P.mkd[x.id];save()}catch(e){console.warn(e)}
+}
+async function mkApplyPayout(x){
+ mkMaps();
+ if(!P.mkp[x.id]){
+  P.coins+=x.p;delete P.mkl[x.id];P.mkp[x.id]=1;mk.got+=x.p;save();
+  const q=mkIt(x.k,x.i);mkNote('Verkauft: '+(q?q.d.name:'Item')+' (+'+fmtC(x.p)+' Münzen)');jingle([523,659,784,1047]);
+ }
+ if(!await NET.flush())return;
+ try{await NET.marketDel('market',x.id);await NET.marketDel('payouts',x.id);delete P.mkp[x.id];save()}catch(e){console.warn(e)}
+}
+// Abgleich: verbucht Käufe und Verkäufe und erstattet Items, deren Angebot es nicht mehr gibt (z. B. nach Absturz)
+async function mkSync(){
+ if(mkSyncing||testMode||!NETS()||!NET.ready)return;mkSyncing=true;
+ try{
+  mkMaps();const s=await NET.marketSync();
+  for(const x of s.receipts)await mkApplyReceipt(x);
+  for(const x of s.payouts)await mkApplyPayout(x);
+  for(const id of Object.keys(P.mkl)){
+   if(mkPending.has(id)||s.listings[id]||P.mkp[id])continue;
+   const e=P.mkl[id],key=mkKey(e.k,e.i);P.dup[key]=dups(key)+1;delete P.mkl[id];save();mkNote('Angebot nicht mehr da: Item zurück im Bestand');
+  }
+ }catch(e){console.warn('Markt-Abgleich',e)}
+ mkSyncing=false;
+}
+async function mkLoad(){
+ if(mk.load)return;mk.load=true;mk.err='';
+ try{
+  await mkSync();
+  const [all,mine]=await Promise.all([NET.marketList(),NET.marketMine()]);
+  const me=NET.user.uid;mk.buy=all.filter(r=>!r.b&&r.s!=me&&mkIt(r.k,r.i));mk.mine=mine.filter(r=>!r.b&&mkIt(r.k,r.i));
+ }catch(e){console.warn(e);mk.err='Markt nicht erreichbar'}
+ mk.load=false;
+}
+async function mkBuy(r){
+ if(mk.busy||testMode)return;
+ if(P.coins<r.p){mkNote('Zu wenig Münzen');return}
+ mk.busy=true;
+ try{const rec=await NET.marketBuy(r.id);mk.sel=null;await mkApplyReceipt({id:r.id,k:rec.k,i:rec.i,p:rec.p})}
+ catch(e){console.warn(e);mkNote('Schon verkauft oder nicht mehr da')}
+ mk.busy=false;mk.load=false;mkLoad();
+}
+async function mkSell(k,id,name){
+ if(mk.busy||testMode)return;
+ mkMaps();
+ if(mk.mine.length>=8||Object.keys(P.mkl).length>=8){mkNote('Du kannst höchstens 8 Angebote haben');return}
+ const key=mkKey(k,id);if(!dups(key)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
+ const q=mkIt(k,id),def=Math.max(1,RAR[q.d.rar].sell*4);
+ let s=prompt('Preis für '+name+' in Münzen:',String(def));if(s==null)return;
+ const p=Math.floor(Number(String(s).replace(/[^\d]/g,'')));if(!(p>=1&&p<=1e9)){mkNote('Ungültiger Preis');return}
+ mk.busy=true;let lid=null;
+ try{
+  lid=NET.marketKey();mkPending.add(lid);
+  // 1. Item aus dem Bestand nehmen und im Spielstand verwahren, sicher in der Cloud speichern
+  P.dup[key]--;P.mkl[lid]={k,i:id,p};save();
+  if(!await NET.flush()){P.dup[key]=dups(key)+1;delete P.mkl[lid];save();throw new Error('save')}
+  // 2. Angebot veröffentlichen (schlägt das fehl, gleicht mkSync später ab: Angebot da = bleibt, Angebot weg = Item zurück)
+  await NET.marketPut(lid,k,id,p);
+  mk.pick=false;mk.sel=null;mkNote('Angeboten: '+name+' für '+fmtC(p));beep(880,.08,'triangle',.06);
+ }catch(e){console.warn(e);mkNote(e.message=='save'?'Speichern gerade nicht möglich, nichts verändert':'Angebot wird geprüft, dein Item ist sicher')}
+ if(lid)mkPending.delete(lid);
+ mk.busy=false;mk.load=false;mkLoad();
+}
+async function mkCancel(r){
+ if(mk.busy)return;mk.busy=true;mkMaps();
+ try{
+  const v=await NET.marketTake(r.id),key=mkKey(v.k,v.i);
+  P.dup[key]=dups(key)+1;delete P.mkl[r.id];mk.sel=null;save();mkNote('Zurückgeholt');await NET.flush();
+ }catch(e){console.warn(e);mkNote('Schon verkauft')}
+ mk.busy=false;mk.load=false;mkLoad();
+}
+function drawMarketStall(n){
+ const x=n.x,y=n.y;shadow(x,y+22,50);
+ for(const a of[-38,38])box(x+a-3,y-44,6,62,2,'#8a5a30',2.5);
+ box(x-44,y-2,88,24,5,'#c98f4e',3);box(x-40,y+4,80,3,1,'#a9713f',0);
+ for(let i=0;i<6;i++)poly([[x-46+i*15.3,y-44],[x-46+i*15.3+15.3,y-44],[x-46+i*15.3+15.3,y-22+Math.sin(i)*0],[x-46+i*15.3,y-22]],i%2?'#fff6e0':'#e8584f',2);
+ for(let i=0;i<6;i++){g.beginPath();g.arc(x-38.5+i*15.3,y-22,7.7,0,Math.PI);g.fillStyle=i%2?'#fff6e0':'#e8584f';g.fill();g.lineWidth=2;g.stroke()}
+ box(x-36,y-12,16,12,3,'#7ddc6f',2);box(x-16,y-14,14,14,3,'#ffd23f',2);icon('star',x+8,y-6,13);icon('sparkle',x+28,y-6,12);
+ box(x-26,y-62,52,17,6,'#fff6e0',2.5);txt('Markt',x,y-54,13,INK,'center',0);
+ txt(n.name,x,y+40,12);
+}
+function mkStats(d,k){return k=='w'?['Stärke x'+(RAR[d.rar].m).toFixed(2),'Tempo '+(d.spd||1).toFixed(2)+' s']:['Leben +'+Math.round(d.hp*100)+'%','Abwehr +'+Math.round(d.def*100)+'%']}
+function drawMarket(){
+ g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
+ const w=Math.min(W-8,700),h=Math.min(H-8,W>H?430:680),x=(W-w)/2,y=(H-h)/2;buttons=[];
+ box(x,y,w,h,18,'#fff6e0',4);txt('Markt',x+18,y+26,22,INK,'left',0);
+ btn(x+w-96,y+8,86,34,'Zurück','#e8584f',()=>state='play');
+ btn(x+w-232,y+10,128,30,mk.load?'Lädt…':'Aktualisieren','#bfe6ff',()=>{mk.load=false;mkLoad()});
+ txt(fmtC(P.coins),x+112,y+27,15,'#b8860b','left',0);icon('coin',x+98,y+27,15);
+ const lw=Math.round(w*(W>H?.48:.52))-10,lx=x+10,ly=y+52,lh=h-62-(mk.note&&time<mk.nt?22:0),cx=lx+lw/2;
+ // Angebote + eigene Liste
+ const mine=mk.mine.map(r=>({r,kind:'mine'})),buy=mk.buy.map(r=>({r,kind:'buy'}));
+ let items,sel=mk.sel;
+ if(mk.pick){items=[];for(const k of['w','a'])for(const d of(k=='w'?WEAPONS:ARMOR)){const key=k=='a'?'a'+d.id:d.id;if(dups(key)>0)items.push({kind:'pick',k,d,key})}items.sort((a,b)=>b.d.rar-a.d.rar)}
+ else items=[...mine,...buy];
+ if(sel&&!items.some(o=>mkSame(o,sel)))sel=mk.sel=null;
+ // links: Vorschau
+ box(lx,ly,lw,lh,14,'#efe6ff',3);
+ if(sel){
+  const q=sel.kind=='pick'?{it:{kind:sel.k=='w'?'weapon':'armor',id:sel.d.id},d:sel.d}:mkIt(sel.r.k,sel.r.i),d=q.d,rc=RAR[d.rar],kk=sel.kind=='pick'?sel.k:sel.r.k,ib=Math.max(56,Math.min(lw-20,lh-300));
+  box(lx+10,ly+10,lw-20,ib,14,'#fff',2);g.save();g.beginPath();g.roundRect(lx+10,ly+10,lw-20,ib,14);g.clip();g.fillStyle=rc.c;g.globalAlpha=.25;g.fillRect(lx+10,ly+10,lw-20,ib);g.globalAlpha=1;g.restore();
+  drawItem(q.it,cx,ly+10+ib/2,ib*.7);
+  let yy=ly+10+ib+20;txt(d.name,cx,yy,Math.min(22,lw/9),INK,'center',0);yy+=24;
+  box(cx-60,yy-12,120,24,12,rc.c,2);txt(rc.n,cx,yy+1,13,'#fff','center',3);yy+=26;
+  txt(kk=='w'?'Waffe · '+(mkClass[d.cls]||''):'Rüstung · '+(d.name.split('-')[0]),cx,yy,13,'#6b4a7a','center',0);yy+=24;
+  for(const t of mkStats(d,kk)){box(lx+12,yy-12,lw-24,24,9,'#fff',0);txt(t,cx,yy+1,14,'#2e9c3c','center',0);yy+=28}
+  if(sel.kind=='buy'){txt('von '+sel.r.n,cx,ly+lh-92,13,'#6b4a7a','center',0);txt(fmtC(sel.r.p),cx-8,ly+lh-70,20,'#b8860b','center',0);icon('coin',cx+textW(fmtC(sel.r.p),20)/2+6,ly+lh-72,18);
+   const ok=P.coins>=sel.r.p;btn(lx+10,ly+lh-54,lw-20,44,ok?'Kaufen':'Zu wenig Münzen',ok?'#5fc46a':'#c4bfd0',()=>mkBuy(sel.r))}
+  else if(sel.kind=='mine'){txt('Dein Angebot: '+fmtC(sel.r.p),cx,yy+4,14,'#b8860b','center',0);btn(lx+10,ly+lh-54,lw-20,44,'Zurückholen','#bfe6ff',()=>mkCancel(sel.r))}
+  else{txt('Doppelt: '+dups(sel.key)+'x',cx,yy+4,14,'#6b4a7a','center',0);btn(lx+10,ly+lh-54,lw-20,44,'Anbieten','#ffb627',()=>mkSell(sel.k,sel.d.id,sel.d.name))}
+ }else{
+  wrapTxt(mk.err||(mk.pick?(items.length?'Wähle ein doppeltes Item zum Verkaufen.':'Du hast keine doppelten Items. Nur Doppelte sind handelbar.'):'Tippe ein Angebot an, um es anzusehen. Mit dem Plus stellst du selbst etwas ein.'),cx,ly+lh/2-30,lw-30,14,'#6b4a7a',19);
+  if(mk.pick)btn(lx+10,ly+lh-54,lw-20,44,'Abbrechen','#c4bfd0',()=>{mk.pick=false;mk.sel=null;stScroll=0});
+ }
+ if(mk.pick&&sel)btn(lx+lw-70,ly+14,56,26,'Zurück','#c4bfd0',()=>{mk.pick=false;mk.sel=null;stScroll=0});
+ // rechts: Kästen
+ const rx=lx+lw+10,rw=x+w-10-rx,ry=ly,rh=ly+lh-ly,cols=Math.max(3,Math.floor((rw-10)/74)),cs=Math.floor((rw-10-(cols-1)*6)/cols);
+ box(rx,ry,rw,rh,14,'#e9dfc9',3);
+ const cells=items.length+(mk.pick?0:1),tr=Math.ceil(cells/cols),total=tr*(cs+6)+4,max=Math.max(0,total-rh);stScroll=Math.max(0,Math.min(max,stScroll));
+ const n0=buttons.length;g.save();g.beginPath();g.rect(rx+2,ry+2,rw-4,rh-4);g.clip();
+ for(let i=0;i<cells;i++){const bx=rx+5+(i%cols)*(cs+6),by=ry+6+Math.floor(i/cols)*(cs+6)-stScroll;if(by>ry+rh||by+cs<ry)continue;
+  if(i==items.length){ // gestrichelter Kasten mit Plus
+   buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{if(mk.busy)return;if(mk.mine.length>=8){mkNote('Höchstens 8 Angebote');return}mk.pick=true;mk.sel=null;stScroll=0}});
+   g.save();g.setLineDash([7,6]);g.lineWidth=3;g.strokeStyle='#8a7a6a';g.beginPath();g.roundRect(bx,by,cs,cs,12);g.stroke();g.restore();
+   g.save();g.lineCap='round';g.lineWidth=5;g.strokeStyle='#8a7a6a';g.beginPath();g.moveTo(bx+cs/2-cs*.14,by+cs/2);g.lineTo(bx+cs/2+cs*.14,by+cs/2);g.moveTo(bx+cs/2,by+cs/2-cs*.14);g.lineTo(bx+cs/2,by+cs/2+cs*.14);g.stroke();g.restore();continue}
+  const o=items[i],q=o.kind=='pick'?{it:{kind:o.k=='w'?'weapon':'armor',id:o.d.id},d:o.d}:mkIt(o.r.k,o.r.i),rc=RAR[q.d.rar],on=sel&&mkSame(o,sel);
+  buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{mk.sel=o}});
+  box(bx,by,cs,cs,12,o.kind=='mine'?'#e3f6d8':'#fff6e0',0);g.save();g.beginPath();g.roundRect(bx,by,cs,cs,12);g.clip();g.fillStyle=rc.c;g.globalAlpha=.22;g.fillRect(bx,by,cs,cs);g.globalAlpha=1;g.restore();
+  g.beginPath();g.roundRect(bx,by,cs,cs,12);g.lineWidth=on?5:3;g.strokeStyle=on?'#2e9c3c':INK;g.stroke();
+  drawItem(q.it,bx+cs/2,by+cs*.42,cs*.68);
+  if(o.kind=='pick')txt('x'+dups(o.key),bx+cs/2,by+cs-12,13,INK,'center',0);
+  else{const t=fmtC(o.r.p),fs=Math.min(13,(cs-22)/(t.length*.58));const tw=textW(t,fs);txt(t,bx+cs/2-8,by+cs-12,fs,'#8a5a00','center',0);icon('coin',bx+cs/2+tw/2-2,by+cs-12,fs+1)}
+  if(o.kind=='mine'){box(bx+3,by+3,34,15,7,'#5fc46a',1.5);txt('Dein',bx+20,by+11,10,'#fff','center',2)}
+ }
+ g.restore();
+ for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k];if(b.y+b.h/2<ry||b.y+b.h/2>ry+rh)buttons.splice(k,1)}
+ if(max>0){const bh=Math.max(24,rh*rh/total);box(rx+rw-8,ry+4+(rh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
+ if(mk.note&&time<mk.nt)txt(mk.note,x+w/2,y+h-16,14,INK,'center',0);
+}
+const mkSame=(o,s)=>o.kind==s.kind&&(o.kind=='pick'?o.key==s.key:o.r.id==s.r.id);
 let stScroll=0,stDrag=null;
 function drawStable(){
  g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
@@ -781,7 +946,7 @@ addEventListener('keydown',e=>{
  if(state=='select'){const c=Object.keys(CLASSES)['123'.indexOf(k)];if(c&&k)chooseClass(c);return}
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
- if(state=='stable'||state=='pets'){if(k=='e'||k=='escape'||k=='t')state='play';return}
+ if(state=='stable'||state=='pets'||state=='market'){if(k=='e'||k=='escape'||k=='t')state='play';return}
  if(state=='smith'){if(k=='e'||k=='escape')closeSmith();return}
  if(state=='board'){if(k=='e'||k=='escape')closeBoard();return}
  if(state=='emotes'){if(k=='c'||k=='escape')closeEmoEquip();return}
@@ -822,17 +987,17 @@ function drawCursor(){
 cv.addEventListener('pointerdown',e=>{
  if(e.pointerType=='mouse'&&e.button!==0)return;
  audio();if(e.pointerType=='touch')touchUI=true;const x=e.clientX/S,y=e.clientY/S;
- for(const b of buttons)if(b.r?Math.hypot(x-b.x,y-b.y)<b.r+8:x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){if(state=='stable'||state=='pets'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b};return}if(b.a=='atk')held=e.pointerId;b.fn?b.fn():action(b.a);return}
- if(state=='stable'||state=='pets'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b:null};return}
+ for(const b of buttons)if(b.r?Math.hypot(x-b.x,y-b.y)<b.r+8:x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){if(state=='stable'||state=='pets'||state=='market'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b};return}if(b.a=='atk')held=e.pointerId;b.fn?b.fn():action(b.a);return}
+ if(state=='stable'||state=='pets'||state=='market'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b:null};return}
  if(state!='play')return;
  if(e.pointerType=='mouse'){const cx=P.x-cam.x,cy=P.y-cam.y,d=Math.hypot(x-cx,y-cy)||1;P.fx=(x-cx)/d;P.fy=(y-cy)/d;attack();return}
  if(x<W*.6)joy={id:e.pointerId,x,y,dx:0,dy:0};
 });
 cv.addEventListener('pointermove',e=>{if(stDrag&&e.pointerId==stDrag.id){const dy=e.clientY/S-stDrag.y0;if(Math.abs(dy)>8)stDrag.moved=true;if(stDrag.moved)stScroll=stDrag.s0-dy}
  if(joy&&e.pointerId==joy.id){let dx=e.clientX/S-joy.x,dy=e.clientY/S-joy.y;const d=Math.hypot(dx,dy);if(d>50){dx*=50/d;dy*=50/d}joy.dx=dx/50;joy.dy=dy/50}});
-const up=e=>{if(stDrag&&e.pointerId==stDrag.id){const d=stDrag;stDrag=null;if(e.type=='pointerup'&&!d.moved&&d.b&&(state=='stable'||state=='pets'))d.b.fn&&d.b.fn()}
+const up=e=>{if(stDrag&&e.pointerId==stDrag.id){const d=stDrag;stDrag=null;if(e.type=='pointerup'&&!d.moved&&d.b&&(state=='stable'||state=='pets'||state=='market'))d.b.fn&&d.b.fn()}
  if(joy&&e.pointerId==joy.id)joy=null;if(held===e.pointerId)held=null};
-cv.addEventListener('wheel',e=>{if(state=='stable'||state=='pets'){stScroll+=e.deltaY;e.preventDefault()}},{passive:false});
+cv.addEventListener('wheel',e=>{if(state=='stable'||state=='pets'||state=='market'){stScroll+=e.deltaY;e.preventDefault()}},{passive:false});
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
 /* ---------- Update ---------- */
@@ -946,7 +1111,7 @@ function update(dt){
  if(DG){dgTick(dt);if(state!='play')return}
  if(found&&(found.t-=dt)<=0)found=null;
  if(!DG&&(streamT-=dt)<=0){streamT=.4;stream()}
- simShots(dt);updatePet(dt);
+ simShots(dt);updatePet(dt);if(!testMode&&state=='play'&&(mkSyncT-=dt)<=0){mkSyncT=120;mkSync()}
  for(const d of drops){d.t+=dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.vx*=.9;d.vy*=.9;
   const l=dist(d,P);if(d.t>.35&&l<(d.type=='item'?60:110)+petB('mag')){const v=Math.min(1,dt*(9+petB('mag')/25));d.x+=(P.x-d.x)*v;d.y+=(P.y-d.y)*v}
   if(d.t>.35&&l<22){d.got=true;if(d.type=='coin'){P.coins+=Math.round((d.v||2)*(1+petB('coin')));beep(990,.07,'square',.03,300)}else if(d.type=='heart'){const v=Math.round(P.max*.15);P.hp=Math.min(P.max,P.hp+v);float(P.x,P.y-40,'+'+v,'#7dff8a');beep(660,.15,'sine',.08,200)}else if(d.type=='item'){const nw=giveItem(d.item);found={it:d.item,t:3.5,nw};jingle([523,784,1047,1568]);burst(P.x,P.y-20,RAR[itemData(d.item).rar].c,34,280);save()}}}
@@ -1098,7 +1263,7 @@ const setBonus=()=>{const w=worn();return w.length==3&&w.every(a=>a.set==w[0].se
 const gearSum=k=>worn().reduce((n,a)=>n+a[k]*(1+stars('a'+a.id)*.06),0);
 gearHP=()=>gearSum('hp');
 const defense=()=>Math.min(.7,CLASSES[P.cls||'warrior'].armor+gearSum('def')+armLv()*.006);
-const power=()=>(12+P.lvl*2.5)*strength(weapon())*(1+P.sword*.05)*(setBonus()?1.12:1)*(P.rage>0?1.4:1)*(1+petB('dmg'));
+const power=()=>(12+P.lvl*2.5)*strength(weapon())*(1+P.sword*.05)*(setBonus()?1.12:1)*(P.rage>0?1.4:1)*(1+petB('dmg'))*(weapon().cls==P.cls?1.15:1);
 function refreshStats(){const m=maxHP(P.cls||'warrior');P.max=m;P.hp=Math.min(P.hp,m)}
 
 /* ---------- Zonen: je weiter weg vom Dorf, desto stärker ---------- */
@@ -1112,7 +1277,7 @@ const killXP=e=>Math.max(1,Math.round(KINDS[e.kind].xp*(1+(e.lvl-1)*.12)*clamp(1
 /* ---------- Beute ---------- */
 const RW=[100,45,18,6,1.8,.5,.12,.03,.0015],RMIN=[1,1,6,14,26,40,55,70,85];
 function rollRarity(lvl,bonus=0,floor=0){const wt=RW.map((w,r)=>lvl+bonus*3<RMIN[r]||r<floor?0:w*Math.pow(1+lvl/70+bonus*.35,r));let t=wt.reduce((a,b)=>a+b,0);if(!t)return Math.min(floor,8);let x=Math.random()*t;return Math.max(0,wt.findIndex(w=>(x-=w)<0))}
-const POOL={weapon:()=>WEAPONS.filter(w=>w.cls==P.cls),armor:()=>ARMOR,spell:()=>SPELLS};
+const POOL={weapon:()=>WEAPONS,armor:()=>ARMOR,spell:()=>SPELLS};
 function rollItem(kind,lvl,bonus,floor){let r=rollRarity(lvl,bonus,floor);const all=POOL[kind]();let l=[];while(r>=0&&!(l=all.filter(i=>i.rar==r)).length)r--;if(!l.length)l=all.filter(i=>i.rar==Math.min(...all.map(i=>i.rar)));return{kind,id:l[Math.random()*l.length|0].id}}
 const itemData=it=>it.kind=='weapon'?WEAPONS.find(w=>w.id==it.id):it.kind=='armor'?armorById(it.id):spellById(it.id);
 // gibt true zurück, wenn der Gegenstand neu ist
@@ -1254,7 +1419,7 @@ function drawPlayer(){
  const spin=P.spin>0,sa=spin?(1-P.spin/.35)*TAU*2:0,fx=spin?Math.cos(sa):P.fx,fy=spin?Math.sin(sa):P.fy,ang=Math.atan2(fy,fx),side=Math.abs(fx)>Math.abs(fy)*.9,dir=side?'side':fy<0?'up':'down';
  shadow(P.x,P.y+11,13);
  if(P.inv>0&&Math.floor(time*16)%2)g.globalAlpha=.45;
- const arc=()=>{if(P.atk<=0||P.cls!='warrior')return;g.save();g.translate(P.x,P.y-10);g.rotate(ang);const a=Math.min(1,P.atk*6);g.fillStyle=`rgba(255,255,255,${a*.85})`;g.beginPath();g.arc(0,0,60,-1.25,1.25);g.arc(-12,0,58,1,-1,true);g.closePath();g.fill();g.restore()};
+ const arc=()=>{if(P.atk<=0||weapon().cls!='warrior')return;g.save();g.translate(P.x,P.y-10);g.rotate(ang);const a=Math.min(1,P.atk*6);g.fillStyle=`rgba(255,255,255,${a*.85})`;g.beginPath();g.arc(0,0,60,-1.25,1.25);g.arc(-12,0,58,1,-1,true);g.closePath();g.fill();g.restore()};
  if(fy<-.3)arc();
  g.save();g.translate(P.x,P.y+1);g.scale(.8,.8);drawHero(dir,side&&fx<0,P.walk,spin?.1:P.atk,ang);g.restore();
  if(fy>=-.3)arc();
@@ -1309,6 +1474,7 @@ function drawBody(e){
  if(e.hp<e.max&&e.kind!='king'){box(e.x-18,e.y-r-24,36,7,3,'#4a2f4f',2);g.fillStyle='#ff5d5d';g.fillRect(e.x-16,e.y-r-22.5,32*Math.max(0,e.hp/e.max),4)}
 }
 function drawNPC(n){
+ if(n.id=='market'){drawMarketStall(n);return}
  if(n.id=='smith'){drawSmithNPC(n);return}
  if(n.po){const i=n.po.i,b=Math.sin(time*2.5+n.x)*2;shadow(n.x,n.y+13,17);g.save();g.translate(n.x,n.y+b);
   poly([[-16,14],[-10,-10],[10,-10],[16,14]],['#4f8de8','#e8584f','#4f9e5a','#d9a13f','#8a5fbf','#3fa8a8'][i%6]);ell(0,-22,15,14,['#ffd2a8','#e0b08a','#c58f64'][i%3]);eyes(0,-22,5,3);
@@ -1439,7 +1605,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},pet:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},mkl:{},mkd:{},mkp:{},pet:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -1934,7 +2100,7 @@ function drawInventory(){
  let ty=wide?y+78:py+48;const line=(t,c=INK,sz=13)=>{for(const l of wrap(t,dw,sz)){txt(l,dx,ty,sz,c,'left',0);ty+=sz+5}};
  line(ok?d.name:'Noch unbekannt',INK,16);line(RAR[d.rar].n,'#6b4a7a');
  if(!ok){line('Ab Zonenlevel '+RMIN[d.rar]+'. Höhere Zonen und Bosse geben bessere Chancen.');return}
- if(s.kind=='weapon'){line('Stärke '+Math.round(strength(d)*100)+' · Tempo '+(d.spd<.95?'Schnell':d.spd>1.05?'Langsam':'Normal'));line(d.fx?FX[d.fx]:'Kein Spezialeffekt')}
+ if(s.kind=='weapon'){line('Stärke '+Math.round(strength(d)*100)+' · Tempo '+(d.spd<.95?'Schnell':d.spd>1.05?'Langsam':'Normal'));line(d.fx?FX[d.fx]:'Kein Spezialeffekt');line(d.cls==P.cls?'Passt zu deiner Klasse: +15% Schaden':({warrior:'Nahkampf',mage:'Zauberstab',healer:'Heilerstab'})[d.cls]+' · kein Klassenbonus')}
  else if(s.kind=='armor'){const m=1+stars(k)*.06;line('+'+Math.round(d.hp*m*100)+'% Leben · +'+(d.def*m*100).toFixed(1)+'% Abwehr');line('3 Teile eines Sets: +12% Angriff')}
  else{line(d.desc);line('Stufe '+spellLv(s.id)+' / 10 · Abklingzeit '+d.cd+' s')}
  const by=wide?y+h-100:y+h-92,bw=(dw-8)/2;
@@ -2019,7 +2185,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210s';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210x';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2441,6 +2607,7 @@ function render(){
  if(state=='tp'){buttons=[];drawTp();return}
  if(state=='gift'){buttons=[];drawGift();return}
  if(state=='pets'){drawPets();return}
+ if(state=='market'){drawMarket();return}
  if(state=='bug'){buttons=[];drawBug();return}
  if(state=='title'||state=='settings'||state=='account'){buttons=[];if(state=='title')drawTitle();else if(state=='settings')drawSettings();else drawAccount();return}
  if(state=='select'){drawSelect();return}
