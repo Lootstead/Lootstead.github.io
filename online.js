@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1213c', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1213d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -155,7 +155,7 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.ps, d.pet, d.mkl, d.mkd, d.mkp, d.ccn]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.ps, d.pin, d.pet, d.mkl, d.mkd, d.mkp, d.ccn]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
@@ -163,7 +163,7 @@ function keepBest(d, s) {
   for (const k of Object.keys(s)) if (!(k in o) && !['mkl', 'mkd', 'mkp'].includes(k)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
   for (const k of ['owned', 'mounts', 'pets']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
   // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
-  for (const k of ['armor', 'spells', 'stars', 'petn', 'ps']) if (s[k] && typeof s[k] === 'object') {
+  for (const k of ['armor', 'spells', 'stars', 'petn', 'ps', 'pin']) if (s[k] && typeof s[k] === 'object') {
     o[k] = { ...(o[k] || {}) };
     for (const [id, v] of Object.entries(s[k])) if (typeof v === 'number') o[k][id] = Math.max(typeof o[k][id] === 'number' ? o[k][id] : 0, v);
   }
@@ -751,7 +751,7 @@ NET.marketList = async function () {
   mkOk();
   const snap = await R.get(R.query(r('market'), R.orderByChild('t'), R.limitToLast(120)));
   const rows = [];
-  const add = (id, v) => { if (v && typeof v.s === 'string' && typeof v.i === 'string' && (v.k === 'w' || v.k === 'a') && v.p >= 1) rows.push({ id, s: v.s, n: String(v.n || '?'), k: v.k, i: v.i, p: Math.floor(v.p), t: v.t || 0, b: v.b || null }); };
+  const add = (id, v) => { if (v && typeof v.s === 'string' && typeof v.i === 'string' && (v.k === 'w' || v.k === 'a' || v.k === 'p') && v.p >= 1) rows.push({ id, s: v.s, n: String(v.n || '?'), k: v.k, i: v.i, p: Math.floor(v.p), t: v.t || 0, b: v.b || null }); };
   if (snap.forEach) snap.forEach(c => { add(c.key, c.val()) }); else for (const [k, v] of Object.entries(snap.val() || {})) add(k, v);
   return rows.sort((a, b) => b.t - a.t);
 };
@@ -759,14 +759,14 @@ NET.marketMine = async function () {
   mkOk();
   const snap = await R.get(R.query(r('market'), R.orderByChild('s'), R.equalTo(NET.user.uid)));
   const rows = [];
-  for (const [k, v] of Object.entries(snap.val() || {})) if (v && (v.k === 'w' || v.k === 'a') && v.p >= 1) rows.push({ id: k, s: v.s, n: v.n, k: v.k, i: String(v.i), p: Math.floor(v.p), t: v.t || 0, b: v.b || null });
+  for (const [k, v] of Object.entries(snap.val() || {})) if (v && (v.k === 'w' || v.k === 'a' || v.k === 'p') && v.p >= 1) rows.push({ id: k, s: v.s, n: v.n, k: v.k, i: String(v.i), p: Math.floor(v.p), t: v.t || 0, b: v.b || null });
   return rows.sort((a, b) => b.t - a.t);
 };
 NET.marketKey = () => { mkOk(); return R.push(r('market')).key; };
 NET.marketPut = async function (key, k, i, p) {
   mkOk();
   p = Math.floor(p);
-  if (!(k === 'w' || k === 'a') || typeof i !== 'string' || i.length > 12 || !(p >= 1 && p <= 1e9)) throw new Error('bad');
+  if (!(k === 'w' || k === 'a' || k === 'p') || typeof i !== 'string' || i.length > 12 || !(p >= 1 && p <= 1e9)) throw new Error('bad');
   await R.set(r('market/' + key), { s: NET.user.uid, n: NET.name, k, i, p, t: R.serverTimestamp() });
 };
 // Kauf: EIN gemeinsames Update. Das Angebot wird als verkauft markiert, der Käufer bekommt eine Quittung und der Verkäufer eine Auszahlung.
@@ -797,7 +797,7 @@ NET.marketTake = async function (id) {
 NET.marketSync = async function () {
   mkOk();
   const me = NET.user.uid, [rc, pa, mi] = await Promise.all([R.get(r('receipts/' + me)), R.get(r('payouts/' + me)), R.get(R.query(r('market'), R.orderByChild('s'), R.equalTo(me)))]);
-  const ok = v => v && (v.k === 'w' || v.k === 'a') && typeof v.i === 'string' && v.p >= 1;
+  const ok = v => v && (v.k === 'w' || v.k === 'a' || v.k === 'p') && typeof v.i === 'string' && v.p >= 1;
   const out = { receipts: [], payouts: [], listings: {} };
   for (const [id, v] of Object.entries(rc.val() || {})) if (ok(v)) out.receipts.push({ id, k: v.k, i: v.i, p: Math.floor(v.p) });
   for (const [id, v] of Object.entries(pa.val() || {})) if (ok(v)) out.payouts.push({ id, k: v.k, i: v.i, p: Math.floor(v.p) });

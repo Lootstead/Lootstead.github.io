@@ -160,11 +160,11 @@ function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04+petB('hp')));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','ps','mkl','mkd','mkp','ccn','pet','dun','emo','sq','sqn'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','ps','pin','mkl','mkd','mkp','ccn','pet','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -396,7 +396,7 @@ function spellIcon(s,x,y,size){
  const P2={nova:'M0 -13L3 -3L13 0L3 3L0 13L-3 3L-13 0L-3 -3Z',shield:'M-9 -10Q0 -14 9 -10L8 3Q6 9 0 12Q-6 9 -8 3Z',spring:'M-4 -11L4 -11L4 -4L11 -4L11 4L4 4L4 11L-4 11L-4 4L-11 4L-11 -4L-4 -4Z',cloud:'M-11 6Q-15 -3 -6 -3Q-4 -13 5 -9Q14 -8 11 0Q16 7 6 7Z',orbit:'M-11 -4A12 12 0 0 1 8 -9L11 -13L13 -2L2 -2L5 -5A8 8 0 0 0 -7 -2ZM11 4A12 12 0 0 1 -8 9L-11 13L-13 2L-2 2L-5 5A8 8 0 0 0 7 2Z',chain:'M3 -14L-9 2L-1 2L-4 14L9 -3L1 -3Z',blink:'M-12 6L2 -8L-4 -10L11 -12L9 3L7 -3L-7 11Z',rain:'M-11 -11L-2 -6L-6 -2ZM2 -10L12 -3L7 1ZM-6 4a7 7 0 1 0 14 0a7 7 0 1 0 -14 0',lance:'M-13 9L4 -4L1 -9L14 -13L10 0L5 -2L-9 13Z',hole:'M0 -12A12 12 0 1 1 -12 0Q-10 -8 -3 -6Q5 -5 3 2Q0 6 -3 2',breath:'M-13 -3L13 -12L7 -3L14 0L7 3L13 12L-13 3Z',bubble:'M-9 -12L9 -12L2 0L9 12L-9 12L-2 0Z',quake:'M-13 4L-6 -2L-2 5L3 -4L8 3L13 -1L13 12L-13 12Z',totem:'M-4 13L-4 -3L-9 -3L0 -14L9 -3L4 -3L4 13Z',charge:'M-13 -8L2 -8L2 -13L13 0L2 13L2 8L-13 8Z',ring:'M0 -13L4 -4L13 -4L6 2L9 12L0 6L-9 12L-6 2L-13 -4L-4 -4Z',storm:'M-12 -2Q-14 -11 -5 -10Q0 -16 7 -10Q15 -9 12 -2ZM2 0L-5 9L0 9L-3 15L6 5L1 5Z',rage:'M0 -14Q10 -6 8 2Q12 -2 11 -8Q16 2 10 10Q4 15 -4 11Q-12 6 -7 -4Q-5 -1 -2 -2Q-4 -8 0 -14Z',drain:'M0 12L-12 -1Q-14 -11 -6 -11Q-1 -11 0 -6Q1 -11 6 -11Q14 -11 12 -1Z',tornado:'M-12 -11L12 -11L9 -6L-8 -6ZM-8 -3L8 -3L5 2L-4 2ZM-4 5L4 5L0 12Z',halo:'M-5 -5L5 -5L5 5L-5 5ZM-1 -14L1 -14L1 -8L-1 -8ZM-1 8L1 8L1 14L-1 14ZM-14 -1L-8 -1L-8 1L-14 1ZM8 -1L14 -1L14 1L8 1Z',supernova:'M0 -14L4 -9L11 -11L10 -4L14 0L10 4L11 11L4 9L0 14L-4 9L-11 11L-10 4L-14 0L-10 -4L-11 -11L-4 -9Z'};P2.bigbang=P2.supernova;
  shape(P2[s.type],s.col,2.5);g.restore();
 }
-function drawItem(it,x,y,size){const d=itemData(it);if(it.kind=='weapon')weaponIcon(d,x,y,size);else if(it.kind=='armor')armorIcon(d,x,y,size*.8);else spellIcon(d,x,y,size*.75)}
+function drawItem(it,x,y,size){if(it.kind=='pet'){petIcon(it.id,x,y,size*1.05,time);return}const d=itemData(it);if(it.kind=='weapon')weaponIcon(d,x,y,size);else if(it.kind=='armor')armorIcon(d,x,y,size*.8);else spellIcon(d,x,y,size*.75)}
 // Helm: auch als Inventar-Symbol
 function drawHelm(a,x,y,back,side){
  const c=a.col,t=a.trim;g.save();g.translate(x,y);
@@ -473,7 +473,7 @@ const PETS=[
  {id:'ghostcat',name:'Geisterkätzchen',rar:5,fly:1,b:{mag:190,spd:.06},info:'Saugt Beute an, +6% Tempo'},
  {id:'starfox',name:'Sternenfuchs',rar:6,b:{hp:.12,dmg:.1},info:'+12% Leben, +10% Schaden'},
  {id:'miniwhale',name:'Mini-Sternenwal',rar:7,fly:1,b:{dmg:.15,hp:.1,mag:120},info:'+15% Schaden, +10% Leben'}];
-const petBy=id=>PETS.find(p=>p.id==id),petCnt=id=>Math.max(0,(P.petn[id]||(P.pets.includes(id)?1:0))-((P.ps||{})[id]||0)),myPet=()=>P.pets&&P.pets.includes(P.pet)&&petCnt(P.pet)>0?petBy(P.pet):null,petPrice=p=>RAR[p.rar].sell*2;
+const petBy=id=>PETS.find(p=>p.id==id),petCnt=id=>Math.max(0,(P.petn[id]||(P.pets.includes(id)&&!(P.pin||{})[id]&&!(P.ps||{})[id]?1:0))+((P.pin||{})[id]||0)-((P.ps||{})[id]||0)),myPet=()=>P.pets&&P.pets.includes(P.pet)&&petCnt(P.pet)>0?petBy(P.pet):null,petPrice=p=>RAR[p.rar].sell*2;
 function petB(k){const p=myPet();return p&&p.b[k]||0}
 // Pet-Fund: eher häufig, aber meist einfache Tiere; die guten sind sehr selten (Truhen, Dungeons).  Doppelte bleiben als eigene Exemplare; Verkauf im Haustier-Menü.
 let petFound=null;
@@ -538,6 +538,9 @@ const PETBOX={slimey:[-.5,-7.5,23,17],shroomy:[-.5,-10.5,25,23],firefly:[-.5,-4.
 function petIcon(id,cx,cy,sz,t=0){const b=PETBOX[id]||[0,-10,24,24],k=sz/Math.max(b[2],b[3]);g.save();g.translate(cx-b[0]*k,cy-b[1]*k);drawPetArt(id,t,0,false,k);g.restore()}
 function wrapTxt(s,x,y,mw,size,col,lh){g.font='bold '+size+'px "Trebuchet MS",system-ui,sans-serif';let line='',n=0;for(const w of s.split(' ')){const t=line?line+' '+w:w;if(g.measureText(t).width>mw&&line){txt(line,x,y+n*lh,size,col,'center',0);line=w;n++}else line=t}if(line)txt(line,x,y+n*lh,size,col,'center',0);return y+(n+1)*lh}
 const ps={ask:null,anim:null};
+function petFix(id){if(!P.petn[id]&&P.pets.includes(id)&&!(P.pin||{})[id]&&!(P.ps||{})[id])P.petn[id]=1}
+function petRem(id){petFix(id);P.ps[id]=(P.ps[id]||0)+1;if(P.pet==id&&petCnt(id)<1){P.pet='';refreshStats();pet.init=false}}
+function petAdd(id){petFix(id);P.pin=P.pin||{};P.pin[id]=(P.pin[id]||0)+1;if(!P.pets.includes(id))P.pets=[...P.pets,id]}
 function drawBin(x,y,s,open){ // kleine Mülltonne, open 0..1 hebt den Deckel
  g.save();g.translate(x,y);g.scale(s,s);g.lineJoin='round';g.lineCap='round';
  g.beginPath();g.moveTo(-9,-6);g.lineTo(-7,11);g.quadraticCurveTo(-6.5,13,-4.5,13);g.lineTo(4.5,13);g.quadraticCurveTo(6.5,13,7,11);g.lineTo(9,-6);g.closePath();g.fillStyle='#fff';g.fill();g.lineWidth=2.5;g.strokeStyle=INK;g.stroke();
@@ -545,8 +548,7 @@ function drawBin(x,y,s,open){ // kleine Mülltonne, open 0..1 hebt den Deckel
  g.save();g.translate(-10,-9);g.rotate(-open*1.1);g.fillStyle='#fff';g.beginPath();g.roundRect(0,-4,20,5,2);g.fill();g.lineWidth=2.5;g.stroke();g.beginPath();g.roundRect(6,-7,8,4,2);g.fill();g.stroke();g.restore();g.restore()}
 function petSell(id){
  const p=petBy(id);if(!p||testMode||petCnt(id)<1||ps.anim)return;
- const pr=petPrice(p);P.ps[id]=(P.ps[id]||0)+1;P.coins+=pr;
- if(P.pet==id&&petCnt(id)<1){P.pet='';refreshStats();pet.init=false}
+ const pr=petPrice(p);petRem(id);P.coins+=pr;
  save();NET&&NET.flush&&NET.flush();ps.ask=null;ps.anim={id,pr,t0:time};beep(520,.05,'triangle',.05);
 }
 function drawPetSell(){
@@ -610,7 +612,7 @@ function drawPets(){
 /* ---------- Markt ---------- */
 const mk={pr:null,anim:null,tab:0,sel:null,pick:false,buy:[],mine:[],load:false,err:'',busy:false,note:'',nt:0,got:0};
 const mkNote=s=>{mk.note=s;mk.nt=time+4};
-const mkIt=(k,i)=>{const it={kind:k=='w'?'weapon':'armor',id:i},d=itemData(it);return d?{it,d}:null};
+const mkIt=(k,i)=>{if(k=='p'){const d=petBy(i);return d?{it:{kind:'pet',id:i},d}:null}const it={kind:k=='w'?'weapon':'armor',id:i},d=itemData(it);return d?{it,d}:null};
 const mkClass={warrior:'Krieger',mage:'Magier',healer:'Heiler'};
 const fmtC=n=>Math.floor(n).toLocaleString('de-DE');
 function openMarket(){
@@ -619,14 +621,14 @@ function openMarket(){
  state='market';mk.sel=null;mk.pick=false;mk.note='';joy=null;held=null;stScroll=0;beep(520,.06,'triangle',.06);mkLoad();
 }
 // ---- Treuhand: mkl = Items, die gerade im Angebot sind (aus dem Bestand genommen, im Spielstand verwahrt); mkd/mkp = bereits verbuchte Quittungen/Auszahlungen
-const mkPending=new Set(),mkKey=(k,i)=>k=='a'?'a'+i:i;
+const mkPending=new Set(),mkKey=(k,i)=>k=='a'?'a'+i:k=='p'?'p:'+i:i,mkCnt=(k,i)=>k=='p'?petCnt(i):dups(mkKey(k,i)),mkTake=(k,i)=>{if(k=='p')petRem(i);else P.dup[mkKey(k,i)]--},mkGive=(k,i)=>{if(k=='p')petAdd(i);else P.dup[mkKey(k,i)]=dups(mkKey(k,i))+1};
 let mkSyncing=false,mkSyncT=8;
 const mkMaps=()=>{P.mkl=P.mkl||{};P.mkd=P.mkd||{};P.mkp=P.mkp||{}};
 async function mkApplyReceipt(x){
  mkMaps();
  if(!P.mkd[x.id]){
   if(!mkIt(x.k,x.i))return;
-  P.coins=Math.max(0,P.coins-x.p);giveItem({kind:x.k=='w'?'weapon':'armor',id:x.i});refreshStats();P.mkd[x.id]=1;save();
+  P.coins=Math.max(0,P.coins-x.p);if(x.k=='p')petAdd(x.i);else giveItem({kind:x.k=='w'?'weapon':'armor',id:x.i});refreshStats();P.mkd[x.id]=1;save();
   mkNote('Gekauft: '+mkIt(x.k,x.i).d.name);jingle([523,784,1047,1319]);
  }
  if(!await NET.flush())return; // erst wenn der Kauf sicher gespeichert ist, wird die Quittung gelöscht
@@ -650,7 +652,7 @@ async function mkSync(){
   for(const x of s.payouts)await mkApplyPayout(x);
   for(const id of Object.keys(P.mkl)){
    if(mkPending.has(id)||s.listings[id]||P.mkp[id])continue;
-   const e=P.mkl[id],key=mkKey(e.k,e.i);P.dup[key]=dups(key)+1;delete P.mkl[id];save();mkNote('Angebot nicht mehr da: Item zurück im Bestand');
+   const e=P.mkl[id];mkGive(e.k,e.i);delete P.mkl[id];save();mkNote('Angebot nicht mehr da: Item zurück im Bestand');
   }
  }catch(e){console.warn('Markt-Abgleich',e)}
  mkSyncing=false;
@@ -676,7 +678,7 @@ function mkSell(k,id,name){
  if(mk.busy||testMode)return;
  mkMaps();
  if(mk.mine.length>=8||Object.keys(P.mkl).length>=8){mkNote('Du kannst höchstens 8 Angebote haben');return}
- const key=mkKey(k,id);if(!dups(key)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
+ if(!mkCnt(k,id)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
  const q=mkIt(k,id),def=Math.max(1,RAR[q.d.rar].sell*4);
  mk.pr={k,id,name,q,def,v:''};beep(660,.05,'triangle',.05);
 }
@@ -688,13 +690,13 @@ async function mkSellGo(k,id,name,p){
  if(mk.busy||testMode)return;
  mkMaps();
  if(mk.mine.length>=8||Object.keys(P.mkl).length>=8){mkNote('Du kannst höchstens 8 Angebote haben');return}
- const key=mkKey(k,id);if(!dups(key)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
+ if(!mkCnt(k,id)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
  mk.busy=true;let lid=null;
  try{
   lid=NET.marketKey();mkPending.add(lid);
   // 1. Item aus dem Bestand nehmen und im Spielstand verwahren, sicher in der Cloud speichern
-  P.dup[key]--;P.mkl[lid]={k,i:id,p};save();
-  if(!await NET.flush()){P.dup[key]=dups(key)+1;delete P.mkl[lid];save();throw new Error('save')}
+  mkTake(k,id);P.mkl[lid]={k,i:id,p};save();
+  if(!await NET.flush()){mkGive(k,id);delete P.mkl[lid];save();throw new Error('save')}
   // 2. Angebot veröffentlichen (schlägt das fehl, gleicht mkSync später ab: Angebot da = bleibt, Angebot weg = Item zurück)
   await NET.marketPut(lid,k,id,p);
   mk.pick=false;mk.sel=null;mkNote('Angeboten: '+name+' für '+fmtC(p));mk.anim={t0:time,q:mkIt(k,id),p};beep(880,.08,'triangle',.06);setTimeout(()=>beep(1175,.1,'triangle',.05),120);
@@ -705,8 +707,8 @@ async function mkSellGo(k,id,name,p){
 async function mkCancel(r){
  if(mk.busy)return;mk.busy=true;mkMaps();
  try{
-  const v=await NET.marketTake(r.id),key=mkKey(v.k,v.i);
-  P.dup[key]=dups(key)+1;delete P.mkl[r.id];mk.sel=null;save();mkNote('Zurückgeholt');await NET.flush();
+  const v=await NET.marketTake(r.id);
+  mkGive(v.k,v.i);delete P.mkl[r.id];mk.sel=null;save();mkNote('Zurückgeholt');await NET.flush();
  }catch(e){console.warn(e);mkNote('Schon verkauft')}
  mk.busy=false;mk.load=false;mkLoad();
 }
@@ -720,7 +722,7 @@ function drawMarketStall(n){
  box(x-26,y-62,52,17,6,'#fff6e0',2.5);txt('Markt',x,y-54,13,INK,'center',0);
  txt(n.name,x,y+40,12);
 }
-function mkStats(d,k){return k=='w'?['Stärke x'+(RAR[d.rar].m).toFixed(2),'Tempo '+(d.spd||1).toFixed(2)+' s']:['Leben +'+Math.round(d.hp*100)+'%','Abwehr +'+Math.round(d.def*100)+'%']}
+function mkStats(d,k){if(k=='p'){const lab={hp:'Leben',dmg:'Schaden',spd:'Tempo',coin:'Münzen',mag:'Einsammeln'};return Object.entries(d.b).map(([a,v])=>lab[a]+' '+(a=='mag'?'+'+v+' px':'+'+Math.round(v*100)+'%'))}return k=='w'?['Stärke x'+(RAR[d.rar].m).toFixed(2),'Tempo '+(d.spd||1).toFixed(2)+' s']:['Leben +'+Math.round(d.hp*100)+'%','Abwehr +'+Math.round(d.def*100)+'%']}
 function drawMarket(){
  g.fillStyle='rgba(22,14,40,.78)';g.fillRect(0,0,W,H);
  const w=Math.min(W-8,700),h=Math.min(H-8,W>H?430:680),x=(W-w)/2,y=(H-h)/2;buttons=[];
@@ -732,23 +734,23 @@ function drawMarket(){
  // Angebote + eigene Liste
  const mine=mk.mine.map(r=>({r,kind:'mine'})),buy=mk.buy.map(r=>({r,kind:'buy'}));
  let items,sel=mk.sel;
- if(mk.pick){items=[];for(const k of['w','a'])for(const d of(k=='w'?WEAPONS:ARMOR)){const key=k=='a'?'a'+d.id:d.id;if(dups(key)>0)items.push({kind:'pick',k,d,key})}items.sort((a,b)=>b.d.rar-a.d.rar)}
+ if(mk.pick){items=[];for(const k of['w','a','p'])for(const d of(k=='w'?WEAPONS:k=='a'?ARMOR:PETS)){const key=mkKey(k,d.id);if(mkCnt(k,d.id)>0)items.push({kind:'pick',k,d,key})}items.sort((a,b)=>b.d.rar-a.d.rar)}
  else items=[...mine,...buy];
  if(sel&&!items.some(o=>mkSame(o,sel)))sel=mk.sel=null;
  // links: Vorschau
  box(lx,ly,lw,lh,14,'#efe6ff',3);
  if(sel){
-  const q=sel.kind=='pick'?{it:{kind:sel.k=='w'?'weapon':'armor',id:sel.d.id},d:sel.d}:mkIt(sel.r.k,sel.r.i),d=q.d,rc=RAR[d.rar],kk=sel.kind=='pick'?sel.k:sel.r.k,ib=Math.max(56,Math.min(lw-20,lh-300));
+  const q=sel.kind=='pick'?mkIt(sel.k,sel.d.id):mkIt(sel.r.k,sel.r.i),d=q.d,rc=RAR[d.rar],kk=sel.kind=='pick'?sel.k:sel.r.k,ib=Math.max(56,Math.min(lw-20,lh-300));
   box(lx+10,ly+10,lw-20,ib,14,'#fff',2);g.save();g.beginPath();g.roundRect(lx+10,ly+10,lw-20,ib,14);g.clip();g.fillStyle=rc.c;g.globalAlpha=.25;g.fillRect(lx+10,ly+10,lw-20,ib);g.globalAlpha=1;g.restore();
   drawItem(q.it,cx,ly+10+ib/2,ib*.7);
   let yy=ly+10+ib+20;txt(d.name,cx,yy,Math.min(22,lw/9),INK,'center',0);yy+=24;
   box(cx-60,yy-12,120,24,12,rc.c,2);txt(rc.n,cx,yy+1,13,'#fff','center',3);yy+=26;
-  txt(kk=='w'?'Waffe · '+(mkClass[d.cls]||''):'Rüstung · '+(d.name.split('-')[0]),cx,yy,13,'#6b4a7a','center',0);yy+=24;
+  txt(kk=='p'?'Haustier':kk=='w'?'Waffe · '+(mkClass[d.cls]||''):'Rüstung · '+(d.name.split('-')[0]),cx,yy,13,'#6b4a7a','center',0);yy+=24;
   for(const t of mkStats(d,kk)){box(lx+12,yy-12,lw-24,24,9,'#fff',0);txt(t,cx,yy+1,14,'#2e9c3c','center',0);yy+=28}
   if(sel.kind=='buy'){txt('von '+sel.r.n,cx,ly+lh-92,13,'#6b4a7a','center',0);txt(fmtC(sel.r.p),cx-8,ly+lh-70,20,'#b8860b','center',0);icon('coin',cx+textW(fmtC(sel.r.p),20)/2+6,ly+lh-72,18);
    const ok=P.coins>=sel.r.p;btn(lx+10,ly+lh-54,lw-20,44,ok?'Kaufen':'Zu wenig Münzen',ok?'#5fc46a':'#c4bfd0',()=>mkBuy(sel.r))}
   else if(sel.kind=='mine'){txt('Dein Angebot: '+fmtC(sel.r.p),cx,yy+4,14,'#b8860b','center',0);btn(lx+10,ly+lh-54,lw-20,44,'Zurückholen','#bfe6ff',()=>mkCancel(sel.r))}
-  else{txt('Doppelt: '+dups(sel.key)+'x',cx,yy+4,14,'#6b4a7a','center',0);btn(lx+10,ly+lh-54,lw-20,44,'Anbieten','#ffb627',()=>mkSell(sel.k,sel.d.id,sel.d.name))}
+  else{txt((sel.k=='p'?'Besitz: ':'Doppelt: ')+mkCnt(sel.k,sel.d.id)+'x',cx,yy+4,14,'#6b4a7a','center',0);btn(lx+10,ly+lh-54,lw-20,44,'Anbieten','#ffb627',()=>mkSell(sel.k,sel.d.id,sel.d.name))}
  }else{
   wrapTxt(mk.err||(mk.pick?(items.length?'Wähle ein doppeltes Item zum Verkaufen.':'Du hast keine doppelten Items. Nur Doppelte sind handelbar.'):'Tippe ein Angebot an, um es anzusehen. Mit dem Plus stellst du selbst etwas ein.'),cx,ly+lh/2-30,lw-30,14,'#6b4a7a',19);
   if(mk.pick)btn(lx+10,ly+lh-54,lw-20,44,'Abbrechen','#c4bfd0',()=>{mk.pick=false;mk.sel=null;stScroll=0});
@@ -764,12 +766,12 @@ function drawMarket(){
    buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{if(mk.busy)return;if(mk.mine.length>=8){mkNote('Höchstens 8 Angebote');return}mk.pick=true;mk.sel=null;stScroll=0}});
    g.save();g.setLineDash([7,6]);g.lineWidth=3;g.strokeStyle='#8a7a6a';g.beginPath();g.roundRect(bx,by,cs,cs,12);g.stroke();g.restore();
    g.save();g.lineCap='round';g.lineWidth=5;g.strokeStyle='#8a7a6a';g.beginPath();g.moveTo(bx+cs/2-cs*.14,by+cs/2);g.lineTo(bx+cs/2+cs*.14,by+cs/2);g.moveTo(bx+cs/2,by+cs/2-cs*.14);g.lineTo(bx+cs/2,by+cs/2+cs*.14);g.stroke();g.restore();continue}
-  const o=items[i],q=o.kind=='pick'?{it:{kind:o.k=='w'?'weapon':'armor',id:o.d.id},d:o.d}:mkIt(o.r.k,o.r.i),rc=RAR[q.d.rar],on=sel&&mkSame(o,sel);
+  const o=items[i],q=o.kind=='pick'?mkIt(o.k,o.d.id):mkIt(o.r.k,o.r.i),rc=RAR[q.d.rar],on=sel&&mkSame(o,sel);
   buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{mk.sel=o}});
   box(bx,by,cs,cs,12,o.kind=='mine'?'#e3f6d8':'#fff6e0',0);g.save();g.beginPath();g.roundRect(bx,by,cs,cs,12);g.clip();g.fillStyle=rc.c;g.globalAlpha=.22;g.fillRect(bx,by,cs,cs);g.globalAlpha=1;g.restore();
   g.beginPath();g.roundRect(bx,by,cs,cs,12);g.lineWidth=on?5:3;g.strokeStyle=on?'#2e9c3c':INK;g.stroke();
   drawItem(q.it,bx+cs/2,by+cs*.42,cs*.68);
-  if(o.kind=='pick')txt('x'+dups(o.key),bx+cs/2,by+cs-12,13,INK,'center',0);
+  if(o.kind=='pick')txt('x'+mkCnt(o.k,o.d.id),bx+cs/2,by+cs-12,13,INK,'center',0);
   else{const t=fmtC(o.r.p),fs=Math.min(13,(cs-22)/(t.length*.58));const tw=textW(t,fs);txt(t,bx+cs/2-8,by+cs-12,fs,'#8a5a00','center',0);icon('coin',bx+cs/2+tw/2-2,by+cs-12,fs+1)}
   if(o.kind=='mine'){box(bx+3,by+3,34,15,7,'#5fc46a',1.5);txt('Dein',bx+20,by+11,10,'#fff','center',2)}
  }
@@ -1795,7 +1797,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -2375,7 +2377,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1213c';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1213d';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2644,7 +2646,7 @@ API.restoreItems=d=>{
  if(testMode||!P.cls)return;
  for(const k of ['owned','mounts','pets'])if(Array.isArray(d[k]))P[k]=[...new Set([...P[k],...d[k]])];
  if(d.petn&&typeof d.petn=='object')for(const[i,v] of Object.entries(d.petn))if(typeof v=='number')P.petn[i]=Math.max(P.petn[i]||0,v);
- if(d.ps&&typeof d.ps=='object')for(const[i,v] of Object.entries(d.ps))if(typeof v=='number')P.ps[i]=Math.max(P.ps[i]||0,v);
+ for(const m of['ps','pin'])if(d[m]&&typeof d[m]=='object')for(const[i,v] of Object.entries(d[m]))if(typeof v=='number')P[m][i]=Math.max(P[m][i]||0,v);
  for(const k of ['armor','spells','stars'])if(d[k])for(const [id,v] of Object.entries(d[k]))if(typeof v=='number')P[k][id]=Math.max(P[k][id]||0,v); // 'dup' nie: Doppelte werden verbraucht (Verschmelzen/Verkaufen)
  P.dun=Math.max(P.dun||0,d.dun||0);P.sword=Math.max(P.sword,d.sword||0);P.arm=Math.max(P.arm||0,d.arm||0);
  if(!P.mount&&d.mount)P.mount=d.mount;if(!P.pet&&d.pet)P.pet=d.pet;if(!Object.values(P.gear).some(Boolean)&&d.gear)P.gear={...d.gear};if(!P.slots.some(Boolean)&&d.slots)P.slots=[...d.slots];
