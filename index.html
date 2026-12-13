@@ -64,6 +64,24 @@ const npcs=[{id:'elder',name:'Oma Eule',x:(VX+12)*T,y:(VY+9.3)*T},{id:'smith',na
 const POSTN=['Jäger Finn','Händlerin Lola','Wächter Otto','Kräuterfrau Hanna','Späher Pip','Fischerin Mara','Köhler Bert','Bäckerin Rike','Ritter Konrad','Mönch Tomu','Kartograf Ludo','Wirtin Greta','Imker Sven','Schäferin Lena','Zwerg Brox','Pilzsammler Ole'];
 const BD={x:CX+2,y:CY-4},BDC={x:(CX+3)*T,y:(CY-3.1)*T};
 const spawnPos=()=>({x:CX*T,y:CY*T});
+// Häuser, Schild und Dorf-NPCs stehen nie auf Wegen (Sandfeldern), sondern daneben auf dem Rasen
+function villageClean(){
+ const bg=BIOMES[biomes[id(CX,CY)]].ground,clr=(x0,y0,x1,y1)=>{for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(inW(x,y)&&map[id(x,y)]==1)map[id(x,y)]=bg};
+ for(const h of houses)clr(h.x-1,h.y-1,h.x+4,h.y+3);
+ clr(BD.x-1,BD.y-1,BD.x+2,BD.y+2);
+ const rects=[...houses.map(h=>[h.x-1,h.y-1,h.x+4,h.y+3]),[BD.x-1,BD.y-1,BD.x+2,BD.y+1]],placed=[];
+ const bad=(cx,cy,rx)=>{
+  for(let x=cx-rx;x<=cx+rx;x++)for(let y=cy-1;y<=cy;y++){if(!inW(x,y)||map[id(x,y)]==1||map[id(x,y)]==2||SOLID[obj[id(x,y)]])return true;if(rects.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3]))return true}
+  return placed.some(p=>Math.hypot(p[0]-cx,p[1]-cy)<3);
+ };
+ for(const n of npcs){if(n.po)continue;
+  if(n.hx==null){n.hx=n.x;n.hy=n.y}
+  const rx=n.id=='market'||n.id=='stable'?2:1,bx=Math.floor(n.hx/T),by=Math.floor(n.hy/T);let best=null;
+  for(let r=0;r<=5&&!best;r++)for(let dy=-r;dy<=r&&!best;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!=r)continue;if(!bad(bx+dx,by+dy,rx)){best=[dx,dy];break}}
+  if(!best){best=[0,0];clr(bx-rx,by-1,bx+rx,by)}n.x=n.hx+best[0]*T;n.y=n.hy+best[1]*T;placed.push([bx+best[0],by+best[1]]);
+  for(let a=-2;a<=2;a++)for(let b=-1;b<=1;b++){const x=bx+best[0]+a,y=by+best[1]+b;if(inW(x,y)&&map[id(x,y)]!=1)obj[id(x,y)]=0}
+ }
+}
 function setWorld(name){
  if(name===worldName)return;
  if(DG){dgCollect();DG=null;state='play'}
@@ -102,6 +120,8 @@ function setWorld(name){
   bosses.push({n,x:x*T,y:y*T,b,name:BIOMES[b].boss[0],col:BIOMES[b].boss[1],until:0});
  }
  chests.forEach((c,i)=>c.i=name+':'+i);
+
+ villageClean();
  // Questgeber-Außenposten
  for(let n=0;n<16;n++){
   const a=n/16*TAU+hash(n,0,81)*.35,d=38+(n%4)*45+hash(n,1,81)*30;
@@ -109,7 +129,7 @@ function setWorld(name){
    const x=clamp(Math.round(CX+Math.cos(a+t*.07)*(d+t*3)),12,MW-13),y=clamp(Math.round(CY+Math.sin(a+t*.07)*(d+t*3)),12,MH-13);
    if(map[id(x,y)]==2||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<16)||chests.some(c=>Math.hypot(c.x/T-x,c.y/T-y)<6)||npcs.some(o=>o.po&&Math.hypot(o.x/T-x,o.y/T-y)<20))continue;
    const b=biomes[id(x,y)];
-   for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){const k=id(x+dx,y+dy);if(map[k]==2||map[k]==10||map[k]==11)map[k]=BIOMES[b].ground;put(x+dx,y+dy,null,0)}
+   for(let dx=-3;dx<=3;dx++)for(let dy=-3;dy<=3;dy++){const k=id(x+dx,y+dy);if(map[k]==1||map[k]==2||map[k]==10||map[k]==11)map[k]=BIOMES[b].ground;put(x+dx,y+dy,null,0)}
    put(x-3,y-1,null,OID.tent);put(x+3,y,null,OID.fire);
    npcs.push({id:'q'+n,name:POSTN[n],x:x*T+T/2,y:y*T+T/2,po:{i:n,b}});break}
  }
@@ -554,7 +574,7 @@ function drawPets(){
  if(max>0){const bh=Math.max(24,rh*rh/total);box(rx+rw-8,ry+4+(rh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
 }
 /* ---------- Markt ---------- */
-const mk={tab:0,sel:null,pick:false,buy:[],mine:[],load:false,err:'',busy:false,note:'',nt:0,got:0};
+const mk={pr:null,anim:null,tab:0,sel:null,pick:false,buy:[],mine:[],load:false,err:'',busy:false,note:'',nt:0,got:0};
 const mkNote=s=>{mk.note=s;mk.nt=time+4};
 const mkIt=(k,i)=>{const it={kind:k=='w'?'weapon':'armor',id:i},d=itemData(it);return d?{it,d}:null};
 const mkClass={warrior:'Krieger',mage:'Magier',healer:'Heiler'};
@@ -618,14 +638,23 @@ async function mkBuy(r){
  catch(e){console.warn(e);mkNote('Schon verkauft oder nicht mehr da')}
  mk.busy=false;mk.load=false;mkLoad();
 }
-async function mkSell(k,id,name){
+function mkSell(k,id,name){
  if(mk.busy||testMode)return;
  mkMaps();
  if(mk.mine.length>=8||Object.keys(P.mkl).length>=8){mkNote('Du kannst höchstens 8 Angebote haben');return}
  const key=mkKey(k,id);if(!dups(key)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
  const q=mkIt(k,id),def=Math.max(1,RAR[q.d.rar].sell*4);
- let s=prompt('Preis für '+name+' in Münzen:',String(def));if(s==null)return;
- const p=Math.floor(Number(String(s).replace(/[^\d]/g,'')));if(!(p>=1&&p<=1e9)){mkNote('Ungültiger Preis');return}
+ mk.pr={k,id,name,q,def,v:''};beep(660,.05,'triangle',.05);
+}
+function mkPrKey(c){const p=mk.pr;if(!p)return;
+ if(c=='<')p.v=p.v.slice(0,-1);else if(c=='C')p.v='';else if(p.v.length<9&&/\d/.test(c)&&!(p.v==''&&c=='0'))p.v+=c;
+ beep(500+(c=='<'?-80:40),.03,'square',.03)}
+function mkPrGo(){const p=mk.pr;if(!p||mk.busy)return;const n=Math.floor(Number(p.v));if(!(n>=1&&n<=1e9)){mkNote('Gib einen Preis ein');return}mk.pr=null;mkSellGo(p.k,p.id,p.name,n)}
+async function mkSellGo(k,id,name,p){
+ if(mk.busy||testMode)return;
+ mkMaps();
+ if(mk.mine.length>=8||Object.keys(P.mkl).length>=8){mkNote('Du kannst höchstens 8 Angebote haben');return}
+ const key=mkKey(k,id);if(!dups(key)){mkNote('Nur doppelte Gegenstände sind handelbar');return}
  mk.busy=true;let lid=null;
  try{
   lid=NET.marketKey();mkPending.add(lid);
@@ -634,7 +663,7 @@ async function mkSell(k,id,name){
   if(!await NET.flush()){P.dup[key]=dups(key)+1;delete P.mkl[lid];save();throw new Error('save')}
   // 2. Angebot veröffentlichen (schlägt das fehl, gleicht mkSync später ab: Angebot da = bleibt, Angebot weg = Item zurück)
   await NET.marketPut(lid,k,id,p);
-  mk.pick=false;mk.sel=null;mkNote('Angeboten: '+name+' für '+fmtC(p));beep(880,.08,'triangle',.06);
+  mk.pick=false;mk.sel=null;mkNote('Angeboten: '+name+' für '+fmtC(p));mk.anim={t0:time,q:mkIt(k,id),p};beep(880,.08,'triangle',.06);setTimeout(()=>beep(1175,.1,'triangle',.05),120);
  }catch(e){console.warn(e);mkNote(e.message=='save'?'Speichern gerade nicht möglich, nichts verändert':'Angebot wird geprüft, dein Item ist sicher')}
  if(lid)mkPending.delete(lid);
  mk.busy=false;mk.load=false;mkLoad();
@@ -714,6 +743,56 @@ function drawMarket(){
  for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k];if(b.y+b.h/2<ry||b.y+b.h/2>ry+rh)buttons.splice(k,1)}
  if(max>0){const bh=Math.max(24,rh*rh/total);box(rx+rw-8,ry+4+(rh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
  if(mk.note&&time<mk.nt)txt(mk.note,x+w/2,y+h-16,14,INK,'center',0);
+ if(mk.pr)drawMkPrice();
+ if(mk.anim)drawMkAnim(x,y,w,h);
+}
+function drawMkPrice(){
+ const p=mk.pr;buttons=[];g.fillStyle='rgba(22,14,40,.7)';g.fillRect(0,0,W,H);
+ const w=Math.min(W-12,360),h=Math.min(H-8,470),x=(W-w)/2,y=(H-h)/2,cx=W/2,rc=RAR[p.q.d.rar];
+ box(x,y,w,h,20,'#fff6e0',4);
+ txt('Item anbieten',cx,y+24,20,INK,'center',0);
+ const ib=Math.min(78,h*.17);box(x+14,y+44,ib,ib,14,'#fff',3);g.save();g.beginPath();g.roundRect(x+14,y+44,ib,ib,14);g.clip();g.fillStyle=rc.c;g.globalAlpha=.28;g.fillRect(x+14,y+44,ib,ib);g.restore();
+ drawItem(p.q.it,x+14+ib/2,y+44+ib/2,ib*.74);
+ const tx=x+14+ib+12;txt(p.name,tx,y+44+ib*.28,Math.min(18,(w-ib-40)/(p.name.length*.6)),INK,'left',0);
+ box(tx,y+44+ib*.52,74,22,11,rc.c,2);txt(rc.n,tx+37,y+44+ib*.52+12,12,'#fff','center',3);
+ // Preisfeld
+ const fy=y+44+ib+14,fh=54;box(x+14,fy,w-28,fh,14,'#fff',3);
+ icon('coin',x+40,fy+fh/2,28);
+ const shown=p.v==''?'0':p.v,tw=textW(shown,28);
+ txt(p.v==''?'0':Number(p.v).toLocaleString('de-DE'),x+w-30,fy+fh/2+1,28,p.v==''?'#c4bfd0':'#8a5a00','right',0);
+ if(Math.floor(time*2)%2==0&&p.v!=''||p.v=='')g.fillStyle='#2e9c3c',g.fillRect(x+w-26,fy+12,3,fh-24);
+ // Richtwert
+ const ry=fy+fh+8;buttons.push({x:x+14,y:ry,w:w-28,h:26,fn:()=>{p.v=String(p.def)}});
+ box(x+14,ry,w-28,26,13,'#efe6ff',2);txt('Richtwert: '+fmtC(p.def),x+w/2-8,ry+14,13,'#6b4a7a','center',0);icon('coin',x+w/2+textW('Richtwert: '+fmtC(p.def),13)/2+2,ry+14,13);
+ // Tastenfeld
+ const ky=ry+34,kh=h-(ky-y)-62,rows=4,kw=(w-28-12)/3,kb=(kh-3*6)/rows,keys=['1','2','3','4','5','6','7','8','9','C','0','<'];
+ for(let i=0;i<12;i++){const c=keys[i],bx=x+14+(i%3)*(kw+6),by=ky+Math.floor(i/3)*(kb+6);
+  buttons.push({x:bx,y:by,w:kw,h:kb,fn:()=>mkPrKey(c)});
+  box(bx,by,kw,kb,11,c=='C'?'#ffd0cc':c=='<'?'#ffe7b0':'#fff',2.5);
+  if(c=='<'){g.save();g.strokeStyle=INK;g.lineWidth=3;g.lineJoin='round';g.beginPath();const mx=bx+kw/2,my=by+kb/2;g.moveTo(mx-12,my);g.lineTo(mx-4,my-8);g.lineTo(mx+12,my-8);g.lineTo(mx+12,my+8);g.lineTo(mx-4,my+8);g.closePath();g.stroke();g.restore()}
+  else txt(c=='C'?'Leer':c,bx+kw/2,by+kb/2+1,Math.min(22,kb*.55),INK,'center',0)}
+ const by2=y+h-52,bw=(w-28-8)/2;
+ btn(x+14,by2,bw,42,'Abbrechen','#c4bfd0',()=>{mk.pr=null});
+ const ok=Number(p.v)>=1;btn(x+14+bw+8,by2,bw,42,'Anbieten',ok?'#5fc46a':'#c4bfd0',mkPrGo);
+}
+function drawMkAnim(x,y,w,h){
+ const a=mk.anim,t=time-a.t0,D=1.7;if(t>D||t<0){mk.anim=null;return}
+ const u=t/D,cx=W/2,cy=H/2,ease=v=>v*v*(3-2*v);
+ g.fillStyle='rgba(22,14,40,'+(.55*(u<.8?1:(1-u)/.2))+')';g.fillRect(0,0,W,H);
+ // Flug: erst wachsen, dann zum Markt-Gitter (rechts oben) schrumpfen
+ const grow=Math.min(1,u/.3),fly=u<.6?0:ease((u-.6)/.4);
+ const tx=x+w*.78,ty=y+h*.35,px=cx+(tx-cx)*fly,py=cy+(ty-cy)*fly,sz=(40+110*ease(grow))*(1-.65*fly);
+ // Strahlen
+ g.save();g.translate(px,py);g.rotate(t*1.2);const ra=sz*(.9+.25*Math.sin(t*12));g.globalAlpha=(1-fly)*.7;g.fillStyle='#ffe38a';
+ for(let i=0;i<10;i++){g.rotate(Math.PI/5);g.beginPath();g.moveTo(0,0);g.lineTo(-sz*.12,ra*1.05);g.lineTo(sz*.12,ra*1.05);g.closePath();g.fill()}g.restore();
+ g.save();g.globalAlpha=1;g.beginPath();g.arc(px,py,sz*.62,0,7);g.fillStyle='#fff6e0';g.fill();g.lineWidth=4;g.strokeStyle=INK;g.stroke();g.restore();
+ drawItem(a.q.it,px,py,sz);
+ // Münzen-Schauer
+ for(let i=0;i<14;i++){const ph=(i*0.071)%0.3,tt=(u-.12-ph)/.55;if(tt<0||tt>1)continue;const an=i*2.4,r=40+tt*150;
+  const mx=px+Math.cos(an)*r*(1-fly*.5),my=py+Math.sin(an)*r*.8+tt*tt*90;g.globalAlpha=1-tt;icon(i%3?'coin':'sparkle',mx,my,16+6*(1-tt));g.globalAlpha=1}
+ // Banner
+ const ba=u<.15?u/.15:u>.85?(1-u)/.15:1;if(ba>0){g.save();g.globalAlpha=ba;const by=cy-sz-48-10*(1-ba);box(cx-110,by-20,220,40,20,'#5fc46a',3);txt('Im Angebot!',cx-10,by+1,20,'#fff','center',4);g.restore();
+  g.save();g.globalAlpha=ba;const pt=fmtC(a.p);txt(pt,cx-8,cy+sz+46,22,'#ffe38a','center',4);icon('coin',cx+textW(pt,22)/2+6,cy+sz+45,22);g.restore()}
 }
 const mkSame=(o,s)=>o.kind==s.kind&&(o.kind=='pick'?o.key==s.key:o.r.id==s.r.id);
 /* ---------- Klassenwandler ---------- */
@@ -1010,6 +1089,7 @@ addEventListener('keydown',e=>{
  if(state=='select'){const c=Object.keys(CLASSES)['123'.indexOf(k)];if(c&&k)chooseClass(c);return}
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
+ if(state=='market'&&mk.pr){if(/^\d$/.test(k))mkPrKey(k);else if(k=='backspace')mkPrKey('<');else if(k=='enter')mkPrGo();else if(k=='escape')mk.pr=null;return}
  if(state=='stable'||state=='pets'||state=='market'){if(k=='e'||k=='escape'||k=='t')state='play';return}
  if(state=='reclass'){if((k=='escape'||k=='e')&&rc.ph=='pick')state='play';if(rc.ph=='anim'&&rc.done)state='play';return}
  if(state=='smith'){if(k=='e'||k=='escape')closeSmith();return}
@@ -2256,7 +2336,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210y';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1210z';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
