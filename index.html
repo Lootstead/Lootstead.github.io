@@ -475,11 +475,11 @@ const PETS=[
  {id:'miniwhale',name:'Mini-Sternenwal',rar:7,fly:1,b:{dmg:.15,hp:.1,mag:120},info:'+15% Schaden, +10% Leben'}];
 const petBy=id=>PETS.find(p=>p.id==id),myPet=()=>P.pets&&P.pets.includes(P.pet)?petBy(P.pet):null;
 function petB(k){const p=myPet();return p&&p.b[k]||0}
-// Pet-Fund: sehr selten aus Truhen, Bossen und Dungeons. Doppelte werden zu Münzen.
+// Pet-Fund: eher häufig, aber meist einfache Tiere; die guten sind sehr selten (Truhen, Dungeons). Doppelte werden zu Münzen.
 let petFound=null;
 function tryPet(chance){
  if(testMode||!P.cls||Math.random()>chance)return;
- const w=PETS.map(p=>1/Math.pow(1.9,p.rar));let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<PETS.length-1&&(r-=w[i])>0)i++;
+ const w=PETS.map(p=>1/Math.pow(2.3,p.rar));let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<PETS.length-1&&(r-=w[i])>0)i++;
  const p=PETS[i],dupe=P.pets.includes(p.id);
  if(!dupe)P.pets=[...P.pets,p.id];P.petn[p.id]=(P.petn[p.id]||0)+1;if(!P.pet){P.pet=p.id;refreshStats()}
  petFound={p,dupe,n:P.petn[p.id],t:5};jingle([523,659,784,1047,1319,1568]);save();
@@ -2176,7 +2176,7 @@ function openChest(c){
  const more=boss?[['armor',1,2],['armor',.6,1],['spell',.8,0]]:[['armor',.45+t*.1,Math.max(0,t-1)],['spell',.18+t*.07,0]];
  for(const [kind,p,fl] of more)if(Math.random()<p){const e=rollItem(kind,z,bonus,fl),n=giveItem(e);extra.push({it:e,nw:n})}
  const pot=P.pot<10&&Math.random()<.6;if(pot)P.pot++;
- tryPet(.004*(1+t*.7));
+ tryPet(.025*(1+t*.7));
  loot={w,nw,coins,extra,pot,tier:t,t:0,phase:0,bits:[]};state='loot';joy=null;held=null;save();
 }
 function updateLoot(dt){
@@ -2341,7 +2341,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1213a';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1213b';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2474,7 +2474,7 @@ function dgWin(){
  const cb=DG.coop?1.35:1,coins=Math.round((40+lvl*14)*(1+f*.25)*(boss?2.5:1)*k*cb),xp=Math.round(60*Math.pow(lvl,1.9)*(first?.3:.05)*cb),items=[];
  if(first){P.dun=i+1;const kinds=[i%2?'armor':'weapon'];if(boss)kinds.push('spell');
   for(const kind of kinds){const it=rollItem(kind,lvl,boss?3:1,Math.min(6,boss?f+2:f));items.push({it,nw:giveItem(it)})}}
- P.coins+=coins;gainXP(xp);tryPet(.02+Math.min(.03,(DG.n||0)*.002));DG.result={win:true,first,coins,xp,items};state='dgend';joy=null;held=null;jingle([523,659,784,1047,1319]);save();
+ P.coins+=coins;gainXP(xp);tryPet(.12+Math.min(.08,(DG.n||0)*.004));DG.result={win:true,first,coins,xp,items};state='dgend';joy=null;held=null;jingle([523,659,784,1047,1319]);save();
 }
 function dgLose(){if(!DG||DG.result)return;dgCollect();DG.result={win:false};state='dgend';joy=null;held=null;beep(150,.5,'sawtooth',.08,-90);save()}
 function drawDgTile(t,x,y,px,py){
