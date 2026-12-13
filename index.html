@@ -2403,9 +2403,11 @@ function dgBuild(i){
 }
 function dgStart(i,co){
  if(!dgOpen(i))return;
- const farm=DG?DG.farm:{map:map.slice(),obj:obj.slice(),chests,bosses,camps,x:P.x,y:P.y};
+ const srv=!!(DG&&DG.srv),farm=DG?DG.farm:{map:map.slice(),obj:obj.slice(),chests,bosses,camps,x:P.x,y:P.y};
  if(DG)dgCollect();
  DG={...dgBuild(i),farm,next:1,wave:0,fight:false,done:0,ask:0,result:null,cid:0,coop:co||null};
+ if(srv)DG.srv=true;
+ else if(!co&&window.NET&&NET.toDungeon&&NET.online){DG.srv=true;NET.toDungeon()} // auch allein: Farm-Server verlassen
  if(co)Object.assign(co,{t:0,sd:0,hd:0,ed:0,hs:{},hseq:0,hq:[],evq:{},eseq:0,tg:[],deadIds:new Map(),last:time,fails:0,hdr:null,n2:0});
  chests=[];bosses=[];spawnAll();zones=[];rings=[];parts=[];texts=[];found=null;joy=null;held=null;dgLock();
  const s=DG.rooms[0];Object.assign(P,{x:s.cx*T+T/2,y:s.cy*T+T/2,riding:false,dash:0,shield:0,hp:P.max,inv:1.5});
@@ -2420,7 +2422,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1213e';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1213f';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
