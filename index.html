@@ -796,7 +796,7 @@ function drawMkAnim(x,y,w,h){
 }
 const mkSame=(o,s)=>o.kind==s.kind&&(o.kind=='pick'?o.key==s.key:o.r.id==s.r.id);
 /* ---------- Klassenwandler ---------- */
-const RC_PRICE=100000,rc={ph:'pick',to:'',t0:0,from:'',done:false};
+const RC_PRICE=100000,rcPrice=()=>(P.ccn||0)==0?RC_PRICE*.1:RC_PRICE,rc={ph:'pick',to:'',t0:0,from:'',done:false};
 function openReclass(){
  if(testMode){say('Im Admin-Testmodus gesperrt');return}
  if(!P.cls)return;
@@ -804,9 +804,9 @@ function openReclass(){
 }
 function rcGo(){
  if(rc.ph!='pick'||!rc.to||rc.to==P.cls||testMode)return;
- if(P.coins<RC_PRICE){say('Zu wenig Münzen');return}
+ const price=rcPrice();if(P.coins<price){say('Zu wenig Münzen');return}
  const ratio=P.hp/Math.max(1,P.max);
- rc.from=P.cls;P.coins-=RC_PRICE;P.cls=rc.to;P.ccn=(P.ccn||0)+1;P.max=maxHP(P.cls);P.hp=Math.max(1,Math.round(P.max*ratio));refreshStats();save();
+ rc.from=P.cls;P.coins-=price;P.cls=rc.to;P.ccn=(P.ccn||0)+1;P.max=maxHP(P.cls);P.hp=Math.max(1,Math.round(P.max*ratio));refreshStats();save();
  rc.ph='anim';rc.t0=time;rc.done=false;rc.fl=false;
 }
 function drawReclass(){
@@ -815,7 +815,7 @@ function drawReclass(){
  const tall=W<H,keys=Object.keys(CLASSES),w=Math.min(W-10,560),h=Math.min(H-10,tall?640:420),x=(W-w)/2,y=(H-h)/2;
  box(x,y,w,h,18,'#fff6e0',4);txt('Klassenwandler',x+18,y+26,22,INK,'left',0);
  btn(x+w-96,y+8,86,34,'Zurück','#e8584f',()=>state='play');
- txt(fmtC(P.coins),x+w-110,y+62,15,P.coins>=RC_PRICE?'#b8860b':'#c0303c','right',0);icon('coin',x+w-98,y+62,15);
+ txt(fmtC(P.coins),x+w-110,y+62,15,P.coins>=rcPrice()?'#b8860b':'#c0303c','right',0);icon('coin',x+w-98,y+62,15);
  txt('Waffen, Level und alles andere bleiben.',x+18,y+62,13,'#6b4a7a','left',0);
  const gh=h-170,cw=tall?w-20:Math.floor((w-20-16)/3),ch=tall?Math.floor((gh-16)/3):gh;
  keys.forEach((id,i)=>{
@@ -829,8 +829,13 @@ function drawReclass(){
   if(cur){box(cx+cw-78,cy+8,70,20,10,'#8a6bb0',2);txt('Aktuell',cx+cw-43,cy+18,12,'#fff','center',2)}
   else buttons.push({x:cx,y:cy,w:cw,h:ch,fn:()=>{rc.to=id}});
  });
- const ok=!!rc.to&&P.coins>=RC_PRICE;
- btn(x+14,y+h-54,w-28,44,rc.to?(P.coins>=RC_PRICE?'Zu '+CLASSES[rc.to].name+' wechseln · '+fmtC(RC_PRICE):'Zu wenig Münzen ('+fmtC(RC_PRICE)+')'):'Wähle eine neue Klasse',ok?'#ffb627':'#c4bfd0',()=>{if(ok)rcGo()});
+ const pr=rcPrice(),ok=!!rc.to&&P.coins>=pr;
+ if(pr<RC_PRICE){ // erster Wechsel: 90% Rabatt
+  const a=fmtC(RC_PRICE),b=fmtC(pr),wa=textW(a,14),wb=textW(b,17),ty=y+h-72,tot=wa+22+44+10+wb+22,sx=x+w/2-tot/2;
+  txt(a,sx,ty,14,'#8a7a8a','left',0);icon('coin',sx+wa+11,ty,14);g.fillStyle='#c0303c';g.fillRect(sx-2,ty-1,wa+26,2.5);
+  box(sx+wa+30,ty-10,44,20,10,'#e8584f',2);txt('-90%',sx+wa+52,ty+1,12,'#fff','center',2);
+  txt(b,sx+wa+84,ty,17,'#2e9c3c','left',0);icon('coin',sx+wa+84+wb+11,ty,16)}
+ btn(x+14,y+h-54,w-28,44,rc.to?(P.coins>=pr?'Zu '+CLASSES[rc.to].name+' wechseln · '+fmtC(pr):'Zu wenig Münzen ('+fmtC(pr)+')'):'Wähle eine neue Klasse',ok?'#ffb627':'#c4bfd0',()=>{if(ok)rcGo()});
 }
 function drawReclassAnim(){
  const T=time-rc.t0,cx=W/2,cy=H*.46,from=CLASSES[rc.from],to=CLASSES[P.cls],mid=1.7,
@@ -2336,7 +2341,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1210z';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1213a';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
