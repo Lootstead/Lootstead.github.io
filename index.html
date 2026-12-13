@@ -160,11 +160,11 @@ function guestWorld(){let s;try{s=localStorage.getItem('lootstead-seed');if(!s){
 
 /* ---------- Spielstand ---------- */
 const P={x:CX*T,y:CY*T,r:13,hp:100,max:100,lvl:1,xp:0,coins:0,pt:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,
- cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
+ cls:null,weapon:'w0',owned:[],job:0,ver:2,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},gfd:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,emo:['happy','cry','love'],fx:0,fy:1,atk:0,cd:0,dash:0,dcd:0,fcd:0,inv:0,walk:0,chests:[]};
 let gearHP=()=>0;
 const armLv=()=>Math.min(20,Math.max(0,P.arm|0));
 const maxHP=c=>Math.round((({warrior:135,mage:95,healer:115})[c]+(P.lvl-1)*14)*(1+gearHP()+armLv()*.04+petB('hp')));
-const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','ps','pin','mkl','mkd','mkp','ccn','pet','dun','emo','sq','sqn'];
+const SAVE='funkelhain-v1',FIELDS=['x','y','hp','max','lvl','xp','coins','pt','pot','sword','arm','quest','count','shards','won','chests','cls','weapon','owned','job','ver','dup','stars','chestT','armor','gear','spells','slots','mounts','mount','pets','petn','ps','pin','gfd','mkl','mkd','mkp','ccn','pet','dun','emo','sq','sqn'];
 const DEFAULTS=JSON.parse(JSON.stringify(Object.fromEntries(FIELDS.map(f=>[f,P[f]]))));
 // Nur der zuletzt geöffnete Tab spielt und speichert: ältere Tabs hätten einen veralteten Stand
 const TAB=Date.now().toString(36)+Math.random().toString(36).slice(2),TAB_KEY='lootstead-tab';
@@ -396,7 +396,7 @@ function spellIcon(s,x,y,size){
  const P2={nova:'M0 -13L3 -3L13 0L3 3L0 13L-3 3L-13 0L-3 -3Z',shield:'M-9 -10Q0 -14 9 -10L8 3Q6 9 0 12Q-6 9 -8 3Z',spring:'M-4 -11L4 -11L4 -4L11 -4L11 4L4 4L4 11L-4 11L-4 4L-11 4L-11 -4L-4 -4Z',cloud:'M-11 6Q-15 -3 -6 -3Q-4 -13 5 -9Q14 -8 11 0Q16 7 6 7Z',orbit:'M-11 -4A12 12 0 0 1 8 -9L11 -13L13 -2L2 -2L5 -5A8 8 0 0 0 -7 -2ZM11 4A12 12 0 0 1 -8 9L-11 13L-13 2L-2 2L-5 5A8 8 0 0 0 7 2Z',chain:'M3 -14L-9 2L-1 2L-4 14L9 -3L1 -3Z',blink:'M-12 6L2 -8L-4 -10L11 -12L9 3L7 -3L-7 11Z',rain:'M-11 -11L-2 -6L-6 -2ZM2 -10L12 -3L7 1ZM-6 4a7 7 0 1 0 14 0a7 7 0 1 0 -14 0',lance:'M-13 9L4 -4L1 -9L14 -13L10 0L5 -2L-9 13Z',hole:'M0 -12A12 12 0 1 1 -12 0Q-10 -8 -3 -6Q5 -5 3 2Q0 6 -3 2',breath:'M-13 -3L13 -12L7 -3L14 0L7 3L13 12L-13 3Z',bubble:'M-9 -12L9 -12L2 0L9 12L-9 12L-2 0Z',quake:'M-13 4L-6 -2L-2 5L3 -4L8 3L13 -1L13 12L-13 12Z',totem:'M-4 13L-4 -3L-9 -3L0 -14L9 -3L4 -3L4 13Z',charge:'M-13 -8L2 -8L2 -13L13 0L2 13L2 8L-13 8Z',ring:'M0 -13L4 -4L13 -4L6 2L9 12L0 6L-9 12L-6 2L-13 -4L-4 -4Z',storm:'M-12 -2Q-14 -11 -5 -10Q0 -16 7 -10Q15 -9 12 -2ZM2 0L-5 9L0 9L-3 15L6 5L1 5Z',rage:'M0 -14Q10 -6 8 2Q12 -2 11 -8Q16 2 10 10Q4 15 -4 11Q-12 6 -7 -4Q-5 -1 -2 -2Q-4 -8 0 -14Z',drain:'M0 12L-12 -1Q-14 -11 -6 -11Q-1 -11 0 -6Q1 -11 6 -11Q14 -11 12 -1Z',tornado:'M-12 -11L12 -11L9 -6L-8 -6ZM-8 -3L8 -3L5 2L-4 2ZM-4 5L4 5L0 12Z',halo:'M-5 -5L5 -5L5 5L-5 5ZM-1 -14L1 -14L1 -8L-1 -8ZM-1 8L1 8L1 14L-1 14ZM-14 -1L-8 -1L-8 1L-14 1ZM8 -1L14 -1L14 1L8 1Z',supernova:'M0 -14L4 -9L11 -11L10 -4L14 0L10 4L11 11L4 9L0 14L-4 9L-11 11L-10 4L-14 0L-10 -4L-11 -11L-4 -9Z'};P2.bigbang=P2.supernova;
  shape(P2[s.type],s.col,2.5);g.restore();
 }
-function drawItem(it,x,y,size){if(it.kind=='pet'){petIcon(it.id,x,y,size*1.05,time);return}const d=itemData(it);if(it.kind=='weapon')weaponIcon(d,x,y,size);else if(it.kind=='armor')armorIcon(d,x,y,size*.8);else spellIcon(d,x,y,size*.75)}
+function drawItem(it,x,y,size){if(it.kind=='mount'){g.save();g.translate(x,y+size*.14);g.scale(size/84,size/84);drawMount(it.id,false,time,false);drawMountFront(it.id,time,false,false);g.restore();return}if(it.kind=='pet'){petIcon(it.id,x,y,size*1.05,time);return}const d=itemData(it);if(it.kind=='weapon')weaponIcon(d,x,y,size);else if(it.kind=='armor')armorIcon(d,x,y,size*.8);else spellIcon(d,x,y,size*.75)}
 // Helm: auch als Inventar-Symbol
 function drawHelm(a,x,y,back,side){
  const c=a.col,t=a.trim;g.save();g.translate(x,y);
@@ -1131,7 +1131,8 @@ addEventListener('keydown',e=>{
  if(state=='inv'){if(k=='i'||k=='escape')state='play';return}
  if(state=='map'){if(k=='n'||k=='escape')state='play';return}
  if(state=='market'&&mk.pr){if(/^\d$/.test(k))mkPrKey(k);else if(k=='backspace')mkPrKey('<');else if(k=='enter')mkPrGo();else if(k=='escape')mk.pr=null;return}
- if(state=='stable'||state=='pets'||state=='market'){if(k=='e'||k=='escape'||k=='t')state='play';return}
+ if(state=='gitems'){if(k=='escape')state='tp';return}
+ if(state=='stable'||state=='pets'||state=='market'||state=='gitems'){if(k=='e'||k=='escape'||k=='t')state='play';return}
  if(state=='reclass'){if((k=='escape'||k=='e')&&rc.ph=='pick')state='play';if(rc.ph=='anim'&&rc.done)state='play';return}
  if(state=='smith'){if(k=='e'||k=='escape')closeSmith();return}
  if(state=='board'){if(k=='e'||k=='escape')closeBoard();return}
@@ -1173,17 +1174,17 @@ function drawCursor(){
 cv.addEventListener('pointerdown',e=>{
  if(e.pointerType=='mouse'&&e.button!==0)return;
  audio();if(e.pointerType=='touch')touchUI=true;const x=e.clientX/S,y=e.clientY/S;
- for(const b of buttons)if(b.r?Math.hypot(x-b.x,y-b.y)<b.r+8:x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){if(state=='stable'||state=='pets'||state=='market'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b};return}if(b.a=='atk')held=e.pointerId;b.fn?b.fn():action(b.a);return}
- if(state=='stable'||state=='pets'||state=='market'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b:null};return}
+ for(const b of buttons)if(b.r?Math.hypot(x-b.x,y-b.y)<b.r+8:x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h){if(state=='stable'||state=='pets'||state=='market'||state=='gitems'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b};return}if(b.a=='atk')held=e.pointerId;b.fn?b.fn():action(b.a);return}
+ if(state=='stable'||state=='pets'||state=='market'||state=='gitems'){stDrag={id:e.pointerId,y0:y,s0:stScroll,moved:false,b:null};return}
  if(state!='play')return;
  if(e.pointerType=='mouse'){const cx=P.x-cam.x,cy=P.y-cam.y,d=Math.hypot(x-cx,y-cy)||1;P.fx=(x-cx)/d;P.fy=(y-cy)/d;attack();return}
  if(x<W*.6)joy={id:e.pointerId,x,y,dx:0,dy:0};
 });
 cv.addEventListener('pointermove',e=>{if(stDrag&&e.pointerId==stDrag.id){const dy=e.clientY/S-stDrag.y0;if(Math.abs(dy)>8)stDrag.moved=true;if(stDrag.moved)stScroll=stDrag.s0-dy}
  if(joy&&e.pointerId==joy.id){let dx=e.clientX/S-joy.x,dy=e.clientY/S-joy.y;const d=Math.hypot(dx,dy);if(d>50){dx*=50/d;dy*=50/d}joy.dx=dx/50;joy.dy=dy/50}});
-const up=e=>{if(stDrag&&e.pointerId==stDrag.id){const d=stDrag;stDrag=null;if(e.type=='pointerup'&&!d.moved&&d.b&&(state=='stable'||state=='pets'||state=='market'))d.b.fn&&d.b.fn()}
+const up=e=>{if(stDrag&&e.pointerId==stDrag.id){const d=stDrag;stDrag=null;if(e.type=='pointerup'&&!d.moved&&d.b&&(state=='stable'||state=='pets'||state=='market'||state=='gitems'))d.b.fn&&d.b.fn()}
  if(joy&&e.pointerId==joy.id)joy=null;if(held===e.pointerId)held=null};
-cv.addEventListener('wheel',e=>{if(state=='stable'||state=='pets'||state=='market'){stScroll+=e.deltaY;e.preventDefault()}},{passive:false});
+cv.addEventListener('wheel',e=>{if(state=='stable'||state=='pets'||state=='market'||state=='gitems'){stScroll+=e.deltaY;e.preventDefault()}},{passive:false});
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
 /* ---------- Update ---------- */
@@ -1797,7 +1798,7 @@ function openAccount(){
 function newGame(keep){
  dgRestore();
  if(!keep)try{localStorage.removeItem(SAVE)}catch(e){}
- Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,riding:false});
+ Object.assign(P,{x:CX*T,y:CY*T,hp:100,max:100,lvl:1,xp:0,coins:0,pot:2,sword:0,arm:0,quest:0,count:0,sq:null,sqn:0,shards:0,won:false,chests:[],cls:null,weapon:'w0',owned:[],job:0,dup:{},stars:{},chestT:{},armor:{},gear:{},spells:{},slots:[null,null],mounts:[],mount:'',pets:[],petn:{},ps:{},pin:{},gfd:{},mkl:{},mkd:{},mkp:{},ccn:0,pet:'',dun:0,riding:false});
  spawnAll();found=null;hasSave=false;
 }
 // Dicker Knopf mit Sockel und optionalem Symbol
@@ -2020,7 +2021,7 @@ tpIn.maxLength=20;tpIn.placeholder='Spieler suchen';tpIn.style.cssText='position
 const giftAmt=document.createElement('input'),giftTxt=document.createElement('input');
 for(const el of [giftAmt,giftTxt]){el.style.cssText=tpIn.style.cssText;document.body.appendChild(el)}
 giftAmt.maxLength=9;giftAmt.placeholder='Münzen';giftAmt.inputMode='numeric';giftTxt.maxLength=120;giftTxt.placeholder='Nachricht (optional)';
-const giftSel=new Set();
+const giftSel=new Set(),giftItems=new Set();let gtTab=0;
 let tpTab=0,tpList=[],tpLoad=false,tpErr='',tpPage=0,tpBusy=false,tpMsg='Wechsle Server...',tpOk='';
 tpIn.addEventListener('input',()=>tpPage=0);
 function openTp(){if(!isOwner()||menuBusy())return;if(!P.cls){menuNote={t:3,s:'Wähle zuerst eine Klasse'};return}state='tp';joy=null;held=null;tpTab=0;tpPage=0;tpIn.value='';tpErr='';tpOk=''}
@@ -2055,10 +2056,25 @@ async function tpToPlayer(pl){
 }
 const GIFTQ=[];let giftCur=null,giftRes=null,giftBusy=false,giftErr='',giftT=0;
 API.giftsIn=l=>{GIFTQ.length=0;GIFTQ.push(...l.sort((a,b)=>a.at-b.at))};
+const GT_K={w:'weapon',a:'armor',p:'pet',m:'mount',s:'spell'};
+function gtMeta(tok){const[k,id]=String(tok).split(':');let d=null;
+ if(k=='w')d=WEAPONS.find(x=>x.id==id);else if(k=='a')d=armorById(id);else if(k=='p')d=petBy(id);else if(k=='m')d=MOUNTS.find(x=>x.id==id);else if(k=='s')d=spellById(id);
+ return d?{k,id,d,it:{kind:GT_K[k],id},name:d.name,rar:d.rar==null?-1:d.rar}:null}
+function gtGive(m){
+ if(m.k=='p')petAdd(m.id);else if(m.k=='m'){if(!P.mounts.includes(m.id))P.mounts=[...P.mounts,m.id]}
+ else giveItem(m.it)}
 async function giftOpen(){
  if(giftBusy||giftRes||!giftCur)return;giftBusy=true;giftErr='';
- try{const c=await NET.claimGift(giftCur.id);P.coins+=c;giftRes={c};giftT=time;jingle([523,659,784,1047,1319]);save()}
- catch(e){console.warn(e);giftErr='Konnte nicht geöffnet werden'}
+ const q=giftCur;
+ try{
+  const its=(q.it?String(q.it).split(','):[]).map(gtMeta).filter(Boolean);P.gfd=P.gfd||{};
+  // 1. Geschenk im Spielstand verbuchen (mit Merker, damit es nie doppelt ankommt) und sicher in der Cloud speichern
+  if(!P.gfd[q.id]){P.gfd[q.id]=1;P.coins+=q.c;for(const m of its)gtGive(m);refreshStats();save()}
+  if(!await NET.flush())throw new Error('save');
+  // 2. erst jetzt das Geschenk aus der Post löschen
+  await NET.dropGift(q.id);delete P.gfd[q.id];save();
+  giftRes={c:q.c,its};giftT=time;jingle([523,659,784,1047,1319]);
+ }catch(e){console.warn(e);giftErr='Noch nicht gespeichert. Tippe nochmal auf Öffnen'}
  giftBusy=false;
 }
 function giftClose(){const i=GIFTQ.findIndex(q=>q.id==giftCur?.id);if(i>=0)GIFTQ.splice(i,1);giftCur=null;giftRes=null;state='play'}
@@ -2079,12 +2095,15 @@ function drawGift(){
  box(x,y,w,h,20,'#fff6e0',4);txt('Ein Geschenk vom Owner!',W/2,y+36,22,'#e8584f');
  drawGiftBox(W/2,y+150,!!giftRes);
  if(!giftRes){
-  const ls=wrap(q.t||'Viel Spaß!',w-44,15);ls.slice(0,5).forEach((l,i)=>txt(l,W/2,y+232+i*21,15,INK,'center',0));
+  const ni=q.it?String(q.it).split(',').length:0,sm=[q.c>0?q.c.toLocaleString('de')+' Münzen':'',ni?ni+(ni==1?' Item':' Items'):''].filter(Boolean).join(' + ');
+  txt(sm,W/2,y+234,16,'#b8860b','center',0);
+  const ls=wrap(q.t||'Viel Spaß!',w-44,15);ls.slice(0,4).forEach((l,i)=>txt(l,W/2,y+262+i*21,15,INK,'center',0));
   if(giftErr)txt(giftErr,W/2,y+h-76,13,'#c0303c','center',0);
   btn(x+20,y+h-64,w-40,48,giftBusy?'...':'Öffnen','#8fe27a',giftOpen);
  }else{
-  icon('coin',W/2-62,y+236,30);txt('+'+giftRes.c.toLocaleString('de')+' Münzen',W/2-40,y+237,22,'#b8860b','left',3);
-  txt('Viel Spaß damit!',W/2,y+280,14,INK,'center',0);
+  let ty=y+236;if(giftRes.c>0){const t='+'+giftRes.c.toLocaleString('de')+' Münzen',tw=textW(t,22);icon('coin',W/2-tw/2-18,ty,30);txt(t,W/2-tw/2+4,ty+1,22,'#b8860b','left',3);ty+=34}
+  const its=giftRes.its,cs=Math.min(56,(w-40-24)/5);its.forEach((m,i)=>{const cx=x+20+(i%5)*(cs+6),cy=ty+Math.floor(i/5)*(cs+6);box(cx,cy,cs,cs,10,'#fff',2);g.save();g.beginPath();g.roundRect(cx,cy,cs,cs,10);g.clip();g.fillStyle=m.rar>=0?RAR[m.rar].c:'#d9c8ff';g.globalAlpha=.3;g.fillRect(cx,cy,cs,cs);g.restore();drawItem(m.it,cx+cs/2,cy+cs/2,cs*.7)});
+  txt(its.length?its.map(m=>m.name).slice(0,3).join(', ')+(its.length>3?' …':''):'Viel Spaß damit!',W/2,ty+(its.length>5?2:1)*(cs+6)+8,13,INK,'center',0);
   btn(x+20,y+h-64,w-40,48,'Super!','#ffc83d',giftClose);
  }
 }
@@ -2093,7 +2112,8 @@ function drawGiftTab(x,y,w,h){
  btn(x+w-92,y+96,80,36,tpLoad?'...':'Neu laden','#bfe6ff',tpRefresh);
  const q=tpIn.value.trim().toLowerCase(),list=tpList.filter(p=>!q||p.n.toLowerCase().includes(q)),all=tpList.length&&giftSel.size==tpList.length;
  btn(x+12,y+138,116,30,all?'Keine':'Alle wählen',all?'#c4bfd0':'#8fe27a',()=>{if(all)giftSel.clear();else tpList.forEach(p=>giftSel.add(p.uid))});
- txt(giftSel.size+' ausgewählt',x+w-16,y+153,13,INK,'right',0);
+ btn(x+136,y+138,112,30,'Items ('+giftItems.size+')','#ffc83d',()=>{gtTab=0;stScroll=0;state='gitems'});
+ txt(giftSel.size+' gewählt',x+w-16,y+153,13,INK,'right',0);
  const rh=46,top=y+176,pb=y+h-134,per=Math.max(1,Math.floor((pb-top)/rh)),pages=Math.max(1,Math.ceil(list.length/per));tpPage=Math.min(tpPage,pages-1);
  if(!list.length)txt(tpLoad?'Lade Spieler...':'Niemand gefunden',x+w/2,top+30,15,'#8a8398','center',0);
  list.slice(tpPage*per,tpPage*per+per).forEach((p,i)=>{const by=top+i*rh,on=giftSel.has(p.uid),cy=by+(rh-6)/2;
@@ -2108,17 +2128,40 @@ function drawGiftTab(x,y,w,h){
  txt('Seite '+(tpPage+1)+' / '+pages,x+w/2,ny+18,12,INK,'center',0);
 }
 function giftAsk(){
- const n=giftSel.size,c=Math.floor(+String(giftAmt.value).replace(/\D/g,'')),t=giftTxt.value.trim();
+ const n=giftSel.size,c=Math.floor(+String(giftAmt.value).replace(/\D/g,'')||0),t=giftTxt.value.trim(),its=[...giftItems];
  if(!n){tpErr='Niemand ausgewählt';tpOk='';return}
- if(!(c>=1&&c<=1e8)){tpErr='Münzen: 1 bis 100.000.000';tpOk='';return}
- tpErr='';talk('Geschenk senden','An '+n+(n==1?' Spieler: ':' Spieler: ')+c.toLocaleString('de')+' Münzen'+(t?' mit der Nachricht "'+t+'"':'')+'. Senden?',[{label:'Senden',fn(){giftSend(c,t)}},{label:'Abbrechen',fn(){state='tp'}}]);
+ if(!(c>=0&&c<=1e8)||(!c&&!its.length)){tpErr='Münzen (bis 100.000.000) oder Items wählen';tpOk='';return}
+ tpErr='';talk('Geschenk senden','An '+n+(n==1?' Spieler: ':' Spieler: ')+[c?c.toLocaleString('de')+' Münzen':'',its.length?its.length+(its.length==1?' Item':' Items'):''].filter(Boolean).join(' + ')+(t?' mit der Nachricht "'+t+'"':'')+'. Senden?',[{label:'Senden',fn(){giftSend(c,t,its)}},{label:'Abbrechen',fn(){state='tp'}}]);
 }
-async function giftSend(c,t){
+async function giftSend(c,t,its){
  state='tp';if(!isOwner()||tpBusy||!NET.sendGifts)return;
  tpBusy=true;tpMsg='Sende Geschenke...';tpErr='';tpOk='';
- try{const r=await NET.sendGifts([...giftSel],c,t);if(r.ok){tpOk=r.ok+' Geschenk'+(r.ok>1?'e':'')+' gesendet'+(r.fail?' · '+r.fail+' fehlgeschlagen':'');if(!r.fail)giftSel.clear()}else tpErr='Senden fehlgeschlagen (Regeln veröffentlicht?)'}
+ try{const r=await NET.sendGifts([...giftSel],c,t,its);if(r.ok){tpOk=r.ok+' Geschenk'+(r.ok>1?'e':'')+' gesendet'+(r.fail?' · '+r.fail+' fehlgeschlagen':'');if(!r.fail){giftSel.clear();giftItems.clear()}}else tpErr='Senden fehlgeschlagen (Regeln veröffentlicht?)'}
  catch(e){console.warn(e);tpErr='Senden fehlgeschlagen'}
  tpBusy=false;
+}
+const GT_TABS=[['w','Waffen'],['a','Rüstung'],['p','Pets'],['m','Reittiere'],['s','Zauber']],GT_MAX=10;
+function gtList(k){const src=k=='w'?WEAPONS:k=='a'?ARMOR:k=='p'?PETS:k=='m'?MOUNTS:SPELLS;return src.map(d=>k+':'+d.id).map(gtMeta).filter(Boolean).sort((a,b)=>b.rar-a.rar)}
+function drawGiftItems(){
+ if(!isOwner()){state='play';return}
+ g.fillStyle='rgba(22,14,40,.84)';g.fillRect(0,0,W,H);buttons=[];
+ const w=Math.min(W-8,560),h=Math.min(H-8,700),x=(W-w)/2,y=(H-h)/2;
+ box(x,y,w,h,18,'#fff6e0',4);txt('Items verschenken',x+16,y+26,20,INK,'left',0);btn(x+w-94,y+10,82,32,'Fertig','#5fc46a',()=>{state='tp'});
+ const tw=(w-24-4*5)/5;GT_TABS.forEach(([k,n],i)=>{const bx=x+12+i*(tw+5);buttons.push({x:bx,y:y+50,w:tw,h:32,fn:()=>{gtTab=i;stScroll=0}});box(bx,y+50,tw,32,10,gtTab==i?'#ffc83d':'#c4bfd0',2.5);txt(n,bx+tw/2,y+67,Math.min(13,tw/6),INK,'center',0)});
+ const gx=x+12,gy=y+92,gw=w-24,gh=h-92-58,items=gtList(GT_TABS[gtTab][0]),cols=Math.max(3,Math.floor(gw/78)),cs=Math.floor((gw-8-(cols-1)*6)/cols);
+ box(gx,gy,gw,gh,12,'#e9dfc9',3);
+ const tr=Math.ceil(items.length/cols),total=tr*(cs+6)+6,max=Math.max(0,total-gh);stScroll=Math.max(0,Math.min(max,stScroll));
+ const n0=buttons.length;g.save();g.beginPath();g.rect(gx+2,gy+2,gw-4,gh-4);g.clip();
+ items.forEach((m,i)=>{const bx=gx+4+(i%cols)*(cs+6),by=gy+6+Math.floor(i/cols)*(cs+6)-stScroll;if(by>gy+gh||by+cs<gy)return;
+  const tok=m.k+':'+m.id,on=giftItems.has(tok);
+  buttons.push({x:bx,y:by,w:cs,h:cs,fn:()=>{if(on)giftItems.delete(tok);else if(giftItems.size<GT_MAX)giftItems.add(tok);else beep(200,.1,'square',.05)}});
+  box(bx,by,cs,cs,10,'#fff6e0',0);g.save();g.beginPath();g.roundRect(bx,by,cs,cs,10);g.clip();g.fillStyle=m.rar>=0?RAR[m.rar].c:'#d9c8ff';g.globalAlpha=.28;g.fillRect(bx,by,cs,cs);g.restore();
+  g.beginPath();g.roundRect(bx,by,cs,cs,10);g.lineWidth=on?5:2.5;g.strokeStyle=on?'#2e9c3c':INK;g.stroke();
+  drawItem(m.it,bx+cs/2,by+cs*.42,cs*.62);txt(m.name,bx+cs/2,by+cs-8,Math.min(10,cs/(m.name.length*.5+1)*1.1),INK,'center',0);
+  if(on){box(bx+cs-18,by-2,20,20,10,'#5fc46a',2);txt('✓',bx+cs-8,by+8,12,'#fff','center',0)}});
+ g.restore();for(let k=buttons.length-1;k>=n0;k--){const b=buttons[k];if(b.y+b.h/2<gy||b.y+b.h/2>gy+gh)buttons.splice(k,1)}
+ if(max>0){const bh=Math.max(24,gh*gh/total);box(gx+gw-8,gy+4+(gh-8-bh)*(stScroll/max),4,bh,2,'#8a6bb0',0)}
+ txt(giftItems.size+' / '+GT_MAX+' gewählt',x+16,y+h-30,15,INK,'left',0);btn(x+w-116,y+h-48,104,38,'Leeren','#c4bfd0',()=>giftItems.clear());
 }
 function drawTp(){
  if(!isOwner()){state='play';return}
@@ -2377,7 +2420,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1213d';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1213e';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2801,6 +2844,7 @@ function render(){
  if(state=='gift'){buttons=[];drawGift();return}
  if(state=='pets'){drawPets();return}
  if(state=='market'){drawMarket();return}
+ if(state=='gitems'){drawGiftItems();return}
  if(state=='reclass'){drawReclass();return}
  if(state=='bug'){buttons=[];drawBug();return}
  if(state=='title'||state=='settings'||state=='account'){buttons=[];if(state=='title')drawTitle();else if(state=='settings')drawSettings();else drawAccount();return}

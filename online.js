@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1213d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1213e', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -155,12 +155,12 @@ function clean(o) {
   for (const k of ['x', 'y', 'hp', 'max', 'lvl', 'xp', 'coins', 'pot', 'sword', 'arm', 'pt']) d[k] = Math.max(0, Math.round(d[k] || 0));
   return d;
 }
-const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.ps, d.pin, d.pet, d.mkl, d.mkd, d.mkp, d.ccn]);
+const itemKey = d => stable([d.cls, d.owned, d.dup, d.stars, d.weapon, d.sword, d.lvl, d.arm, d.chestT, d.armor, d.gear, d.spells, d.slots, d.mounts, d.mount, d.dun, d.pets, d.petn, d.ps, d.pin, d.pet, d.mkl, d.mkd, d.mkp, d.gfd, d.ccn]);
 // Sicherheitsnetz: Gegenstände, Reittiere, Zauber usw. gehen beim Speichern nie verloren. Fehlendes wird aus dem bisherigen Stand (oder einer Sicherung) übernommen.
 function keepBest(d, s) {
   if (!s || typeof s !== 'object') return d;
   const o = JSON.parse(JSON.stringify(d));
-  for (const k of Object.keys(s)) if (!(k in o) && !['mkl', 'mkd', 'mkp'].includes(k)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
+  for (const k of Object.keys(s)) if (!(k in o) && !['mkl', 'mkd', 'mkp', 'gfd'].includes(k)) o[k] = JSON.parse(JSON.stringify(s[k])); // Felder, die ein älterer Spielstand nicht kennt
   for (const k of ['owned', 'mounts', 'pets']) if (Array.isArray(s[k])) o[k] = [...new Set([...(Array.isArray(o[k]) ? o[k] : []), ...s[k]])];
   // Achtung: 'dup' (Doppelte) wird bewusst NICHT zusammengeführt. Doppelte werden beim Verschmelzen/Verkaufen verbraucht, ein Maximum würde sie zurückbringen.
   for (const k of ['armor', 'spells', 'stars', 'petn', 'ps', 'pin']) if (s[k] && typeof s[k] === 'object') {
@@ -376,7 +376,7 @@ async function loadAccount() {
   S.onSnapshot(userRef, s => { if (!s.metadata.hasPendingWrites && s.exists() && s.data().sessionId !== sessionId) lock('Du bist auf einem anderen Gerät oder Tab angemeldet.'); });
   hide();
   // Geschenke vom Besitzer: Liste live mitlesen
-  R.onValue(r('gifts/' + uid), s => { const v = s.val() || {}; G.giftsIn?.(Object.entries(v).filter(([, g]) => g && g.c > 0).map(([id, g]) => ({ id, c: g.c | 0, t: String(g.t || ''), at: g.at || 0 }))); });
+  R.onValue(r('gifts/' + uid), s => { const v = s.val() || {}; G.giftsIn?.(Object.entries(v).filter(([, g]) => g && (g.c > 0 || typeof g.it === 'string')).map(([id, g]) => ({ id, c: g.c | 0, it: typeof g.it === 'string' ? g.it : '', t: String(g.t || ''), at: g.at || 0 }))); });
   joinServer().catch(e => { console.error(e); NET.status = 'Server nicht erreichbar'; });
   listenSocial();
 }
@@ -733,12 +733,12 @@ NET.deletePlayer = async function (uid) {
   return rep;
 };
 // Besitzer: Geschenk an Konten senden (landet bei jedem Empfänger, auch wenn er gerade offline ist)
-NET.sendGifts = async function (uids, coins, text) {
-  coins = Math.floor(coins);
-  if (!NET.isOwner?.() || !NET.user || !Array.isArray(uids) || !(coins >= 1 && coins <= 1e8)) throw new Error('nicht möglich');
+NET.sendGifts = async function (uids, coins, text, items) {
+  coins = Math.floor(coins) || 0; items = Array.isArray(items) ? items : [];
+  if (!NET.isOwner?.() || !NET.user || !Array.isArray(uids) || !(coins >= 0 && coins <= 1e8) || items.length > 10 || !items.every(t => typeof t === 'string' && /^[wapms]:[A-Za-z0-9]{1,12}$/.test(t)) || !(coins >= 1 || items.length)) throw new Error('nicht möglich');
   text = String(text || '').slice(0, 120); const at = Date.now(), res = { ok: 0, fail: 0 };
   await Promise.all([...new Set(uids)].filter(u => typeof u === 'string' && u && u !== OWNER).map(async (u, i) => {
-    try { await R.set(r(`gifts/${u}/${at.toString(36)}${i.toString(36)}`), { c: coins, t: text, at }); res.ok++; } catch (e) { console.warn('Geschenk', u, e); res.fail++; }
+    try { await R.set(r(`gifts/${u}/${at.toString(36)}${i.toString(36)}`), { c: coins, t: text, at, ...(items.length ? { it: [...new Set(items)].join(',') } : {}) }); res.ok++; } catch (e) { console.warn('Geschenk', u, e); res.fail++; }
   }));
   return res;
 };
@@ -821,5 +821,9 @@ NET.claimGift = async function (id) {
     return Math.min(1e9, Math.floor(g.c));
   } finally { claiming.delete(id); }
 };
-for (const k of ['isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer', 'sendGifts', 'claimGift', 'marketList', 'marketMine', 'marketSell', 'marketBuy', 'marketTake', 'marketKey', 'marketPut', 'marketSync', 'marketDel', 'flush']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
+NET.dropGift = async function (id) { // nur das eigene Geschenk löschen (Verbuchung passiert vorher im Spielstand)
+  if (!NET.user || !NET.ready || typeof id !== 'string') throw new Error('busy');
+  await R.remove(r(`gifts/${NET.user.uid}/${id}`));
+};
+for (const k of ['dropGift', 'isOwner', 'repair', 'listPlayers', 'hop', 'isVerified', 'listAccounts', 'deletePlayer', 'sendGifts', 'claimGift', 'marketList', 'marketMine', 'marketSell', 'marketBuy', 'marketTake', 'marketKey', 'marketPut', 'marketSync', 'marketDel', 'flush']) if (k in NET) Object.defineProperty(NET, k, { writable: false, configurable: false });
 boot();
