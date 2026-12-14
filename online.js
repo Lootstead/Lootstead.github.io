@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214e', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -135,6 +135,8 @@ function loginScreen() {
 
 function loadFailed(e) {
   console.error(e);
+  // Unbestätigtes Konto ohne Spielstand in der Cloud = faktisch neues Konto: erst E-Mail bestätigen
+  if (e && e.step === 'Lesen' && e.code === 'permission-denied' && NET.user && !NET.user.emailVerified) { const u = NET.user; NET.user = null; NET.authState = 'out'; NET.showLogin = () => verifyScreen(u); verifyScreen(u); return; }
   // Wichtig: Bei Ladefehlern NIE mit leerem Stand starten, sonst würde er den echten überschreiben.
   screen(`<p>Dein Spielstand konnte nicht geladen werden. Es wurde nichts verändert.</p><button id="retry">Erneut versuchen</button><button id="out" class="link">Abmelden</button>`);
   err(nice(e) + (e && e.step ? ' [' + e.step + ']' : ''));
