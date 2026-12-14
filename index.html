@@ -27,8 +27,8 @@ let seed=7;const srnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 /* ---------- Welt: pro Server aus einem Startwert erzeugt ---------- */
 // Boden: 0 Gras,1 Weg,2 Wasser,3 Wald,4 Stein,5 Brücke,6 Sand,7 Schnee,8 Sumpf,9 Asche
 const map=new Uint8Array(MW*MH),obj=new Uint8Array(MW*MH),CX=200,CY=200,CH=16,CN=MW/CH;
-const OBJ=['','tree','pine','rock','pillar','flower','tuft','shroom','bone','house','cactus','snowpine','deadtree','wall','tent','fire','crystal','board'];
-const OID=Object.fromEntries(OBJ.map((n,i)=>[n,i])),SOLID=OBJ.map(n=>/tree|pine|rock|pillar|house|cactus|wall|tent|fire|crystal|board/.test(n));
+const OBJ=['','tree','pine','rock','pillar','flower','tuft','shroom','bone','house','cactus','snowpine','deadtree','wall','tent','fire','crystal','board','obelisk','statue','gate','brazier'];
+const OID=Object.fromEntries(OBJ.map((n,i)=>[n,i])),SOLID=OBJ.map(n=>/tree|pine|rock|pillar|house|cactus|wall|tent|fire|crystal|board|obelisk|statue|gate|brazier/.test(n));
 const BIOMES=[
  {name:'Wiese',ground:0,deco:{tree:.03,rock:.008,flower:.08,tuft:.07},mobs:['slime'],boss:['Schleimkönig','#b564d9']},
  {name:'Wald',ground:3,deco:{pine:.1,tree:.05,shroom:.03,tuft:.05},mobs:['shroom','shroom','slime','wolf'],boss:['Pilzschleim','#e8584f']},
@@ -39,7 +39,7 @@ const BIOMES=[
 // '#' Mauer, 'c' Truhe, 't' Zelt, 'f' Feuer, 'r' Fels, 'k' Kristall, 'b' Knochen, 'p' Säule
 const STRUCTS=[['##.###','#....#','..c..#','#.....','##.#.#'],['t...t','..f..','.c..t'],['..k..','r...r','..c..','r...r','..k..'],['p.p.p','.....','p.c.p','.....','p...p'],['b.r.r.','..b...','r.r.c.','.b..b.'],['####.','#c..#','#...#','##.##']];
 const SCH={'#':'wall',t:'tent',f:'fire',r:'rock',k:'crystal',b:'bone',p:'pillar'};
-let worldName=null,worldSeed=1,chests=[],bosses=[],camps=[],miniDirty=true;
+let worldName=null,worldSeed=1,chests=[],bosses=[],camps=[],miniDirty=true,gates=[],lms=[];
 const deadUntil=new Map(),loaded=new Map();
 const id=(x,y)=>y*MW+x,inW=(x,y)=>x>0&&y>0&&x<MW-1&&y<MH-1;
 function hash(x,y,s=0){let h=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(worldSeed+s,1442695041))|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296}
@@ -86,7 +86,7 @@ function setWorld(name){
  if(name===worldName)return;
  if(DG){dgCollect();DG=null;state='play'}
  worldName=name;worldSeed=2166136261;for(const c of 'lootstead-'+name)worldSeed=Math.imul(worldSeed^c.charCodeAt(0),16777619)|0;
- chests=[];bosses=[];npcs.length=6;deadUntil.clear();obj.fill(0);
+ chests=[];bosses=[];gates=[];lms=[];npcs.length=6;deadUntil.clear();obj.fill(0);
  // 1. Biome, Seen, Pflanzen
  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
   const k=id(x,y),b=biomeAt(x,y),B=BIOMES[b],village=Math.hypot(x-CX,y-CY)<22;biomes[k]=b;map[k]=B.ground;
@@ -133,6 +133,42 @@ function setWorld(name){
    put(x-3,y-1,null,OID.tent);put(x+3,y,null,OID.fire);
    npcs.push({id:'q'+n,name:POSTN[n],x:x*T+T/2,y:y*T+T/2,po:{i:n,b}});break}
  }
+ const guards=[];
+ // 5b. Wahrzeichen: Monumente, Dungeon-Eingänge und bewachte Lager (aus dem Startwert, für alle Spieler gleich)
+ {const MON=['Sternenobelisk','Ruine der Alten','Wächterstatue','Steinkreis','Kristallhain','Mondwächter','Pfad der Könige','Stein der Ahnen'],CAMP=['Räuberlager','Golemlager','Hexerlager','Käferbau','Fledermaus-Lager'],GATE=['Verlassene Pforte','Tor der Tiefe','Schattenpforte','Alte Pforte','Tor der Finsternis','Sturmpforte'];
+  const spots=[],spot=(n,salt,d0,d1)=>{
+   for(let t=0;t<60;t++){const a=hash(n,t,salt)*TAU,d=d0+hash(n,t+70,salt)*(d1-d0),x=clamp(Math.round(CX+Math.cos(a)*d),18,MW-19),y=clamp(Math.round(CY+Math.sin(a)*d),18,MH-19);
+    let ok=true;for(let dx=-7;dx<=7&&ok;dx++)for(let dy=-7;dy<=7;dy++){if(dx*dx+dy*dy>49)continue;const m=map[id(x+dx,y+dy)];if(m==1||m==2||m==10||m==11){ok=false;break}}
+    if(!ok||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<17)||chests.some(c=>Math.hypot(c.x/T-x,c.y/T-y)<9)||npcs.some(o=>o.po&&Math.hypot(o.x/T-x,o.y/T-y)<16)||spots.some(q=>Math.hypot(q[0]-x,q[1]-y)<22))continue;
+    spots.push([x,y]);return[x,y]}return null};
+  const flat=(x,y,r)=>{const gr=BIOMES[biomes[id(x,y)]].ground;for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(dx*dx+dy*dy<=r*r+1){const k=id(x+dx,y+dy);if(map[k]==1||map[k]==2||map[k]==10||map[k]==11)map[k]=gr;put(x+dx,y+dy,null,0)}};
+  const O=(x,y,n)=>put(x,y,null,OID[n]);
+  const ring=(x,y,r,n,cnt,off=0)=>{for(let i=0;i<cnt;i++){const a=off+i/cnt*TAU;O(x+Math.round(Math.cos(a)*r),y+Math.round(Math.sin(a)*r),n)}};
+  const sprinkle=(x,y,r,n)=>{for(let dx=-r;dx<=r;dx++)for(let dy=-r;dy<=r;dy++)if(dx*dx+dy*dy<=r*r&&!obj[id(x+dx,y+dy)]&&hash(x+dx,y+dy,91)<.18)O(x+dx,y+dy,n)};
+  // Monumente
+  for(let n=0;n<10;n++){const p=spot(n,201,38,175);if(!p)continue;const[x,y]=p,v=n%8;flat(x,y,7);
+   if(v==0){O(x,y,'obelisk');ring(x,y,3,'brazier',4,.78);ring(x,y,5,'flower',12)}
+   else if(v==1){ring(x,y,5,'pillar',7,.3);O(x-2,y+1,'wall');O(x+2,y-2,'wall');O(x,y,'crystal');ring(x,y,3,'bone',3)}
+   else if(v==2){O(x,y,'statue');ring(x,y,3,'pillar',4,.78);sprinkle(x,y,6,'flower')}
+   else if(v==3){ring(x,y,4,'obelisk',6);O(x,y,'brazier');sprinkle(x,y,3,'tuft')}
+   else if(v==4){ring(x,y,3,'crystal',5);ring(x,y,5,'crystal',3,.5);O(x,y,'obelisk')}
+   else if(v==5){O(x-3,y,'statue');O(x+3,y,'statue');O(x,y-3,'obelisk');ring(x,y,4,'brazier',2,1.57);sprinkle(x,y,6,'flower')}
+   else if(v==6){for(let i=-4;i<=4;i+=2){O(x+i,y-2,i%4?'brazier':'obelisk');O(x+i,y+2,i%4?'obelisk':'brazier')}O(x,y,'statue')}
+   else{ring(x,y,3,'rock',6);O(x,y,'obelisk');ring(x,y,5,'tuft',8)}
+   lms.push({x:x*T+T/2,y:y*T+T/2,name:MON[v],t:'mon'})}
+  // Dungeon-Eingänge (je zwei pro Stufe, weiter draußen = höhere Stufe)
+  for(let n=0;n<6;n++){const t=n>>1,p=spot(n,202,[42,95,145][t],[90,140,182][t]);if(!p)continue;const[x,y]=p;flat(x,y,6);
+   O(x,y,'gate');O(x-3,y+1,'brazier');O(x+3,y+1,'brazier');O(x-3,y-2,'pillar');O(x+3,y-2,'pillar');sprinkle(x,y,5,'bone');
+   const q={x:x*T+T/2,y:y*T+T/2,name:GATE[n],t:'gate',tier:t};gates.push(q);lms.push(q);
+   for(const[dx,k] of [[-2,'golem'],[2,t?'hexer':'beetle']])guards.push({kind:k,x:x+dx,y:y+4,sid:'g'+n+k})}
+  // bewachte Lager mit eigenen Monstern und Truhe
+  for(let n=0;n<10;n++){const p=spot(n,203,45,175);if(!p)continue;const[x,y]=p;flat(x,y,6);
+   O(x,y,'fire');O(x-3,y-1,'tent');O(x+3,y-1,'tent');O(x,y-3,'tent');O(x-4,y+3,'rock');O(x+4,y+3,'rock');
+   chests.push({x:x*T+T/2,y:(y+2)*T+T/2,i:name+':'+chests.length});
+   const kinds=[['golem','golem','beetle'],['hexer','hexer','bat'],['beetle','beetle','bat'],['bat','bat','hexer'],['golem','hexer','beetle']][n%5];
+   for(let m=0;m<5;m++){const a=m/5*TAU+.4,k=m==0?kinds[0]:kinds[1+(m&1)];guards.push({kind:k,x:x+Math.round(Math.cos(a)*3.2),y:y+Math.round(Math.sin(a)*3.2)+1,sid:'l'+n+'_'+m,el:m==0})}
+   lms.push({x:x*T+T/2,y:y*T+T/2,name:CAMP[n%5],t:'camp'})}
+ }
  // 6. Monster-Plätze je Abschnitt (16 x 16 Tiles)
  camps=[];
  for(let cy=0;cy<CN;cy++)for(let cx=0;cx<CN;cx++){const list=[];camps.push(list);
@@ -140,16 +176,18 @@ function setWorld(name){
    if(!inW(x,y)||map[id(x,y)]==2||SOLID[obj[id(x,y)]]||Math.hypot(x-CX,y-CY)<26||bosses.some(b=>Math.hypot(b.x/T-x,b.y/T-y)<11)||npcs.some(o=>o.po&&Math.hypot(o.x/T-x,o.y/T-y)<7))continue;
    const B=BIOMES[biomes[id(x,y)]],kind=B.mobs[hash(x,y,60)*B.mobs.length|0];list.push({sid:cx+','+cy+','+n,kind,x:x*T+T/2,y:y*T+T/2,col:B.tint?.[kind]})}
  }
+ for(const q of guards){const gx=Math.floor(q.x/CH),gy=Math.floor(q.y/CH);camps[gy*CN+gx].push({sid:q.sid,kind:q.kind,x:q.x*T+T/2,y:q.y*T+T/2,el:q.el})}
  Object.assign(P,spawnPos());miniDirty=true;spawnAll();
 }
 // Nur Monster in der Nähe existieren
 let king=null,streamT=0,DG=null; // DG = laufender Dungeon
 function spawnAll(){enemies=[];shots=[];drops=[];king=null;loaded.clear();streamT=0}
 function stream(){
+ for(const q of lms)if(!q.seen&&dist(q,P)<9*T){q.seen=1;say((q.t=='camp'?'Lager entdeckt: ':q.t=='gate'?'Dungeon-Eingang: ':'Entdeckt: ')+q.name);jingle([523,659])}
  const px=Math.floor(P.x/T/CH),py=Math.floor(P.y/T/CH),now=Date.now();
  for(const [k,[cx,cy]] of loaded)if(Math.abs(cx-px)>3||Math.abs(cy-py)>3){loaded.delete(k);enemies=enemies.filter(e=>e.chunk!==k)}
  for(let cx=px-2;cx<=px+2;cx++)for(let cy=py-2;cy<=py+2;cy++){const k=cy*CN+cx;if(cx<0||cy<0||cx>=CN||cy>=CN||loaded.has(k))continue;loaded.set(k,[cx,cy]);
-  for(const c of camps[k]){const e=spawn(c.kind,c.x,c.y,undefined,Math.random()<.035);e.chunk=k;e.sid=c.sid;e.col=c.col;const t=deadUntil.get(c.sid);if(t>now)e.dead=(t-now)/1000}}
+  for(const c of camps[k]){const e=spawn(c.kind,c.x,c.y,undefined,c.el||Math.random()<.035);e.chunk=k;e.sid=c.sid;e.col=c.col;const t=deadUntil.get(c.sid);if(t>now)e.dead=(t-now)/1000}}
  if(king&&dist(king,P)>45*T){enemies=enemies.filter(e=>e!==king&&!e.minion);king=null}
  if(!king)for(const b of bosses)if(b.until<now&&dist(b,P)<22*T){king=spawn('king',b.x,b.y,zoneLevel(b.x,b.y)+3);king.boss=b;king.col=b.col;king.name=b.name;break}
 }
@@ -312,6 +350,7 @@ function drink(){if(P.pcd>0)return;if(P.pot<=0){say('Keine Tränke');return}if(P
 function nearThing(){
  if(DG&&DG.done&&!DG.result){const q=dgPortalPos();if(dist(q,P)<95)return{label:'Dungeon verlassen',fn:dgWin,o:q}}
  for(const n of npcs)if(dist(n,P)<70)return{label:n.id=='market'?'Markt':n.id=='classer'?'Klasse wechseln':'Reden',fn:()=>interactNPC(n),o:n};
+ if(!DG)for(const q of gates)if(dist(q,P)<85)return{label:q.name+' betreten',fn:()=>{openDungeon();dgSel=Math.min(DGN-1,clamp(P.dun||0,q.tier*PER,q.tier*PER+PER-1))},o:q};
  if(dist(BDC,P)<100)return{label:'Bestenliste',fn:openBoard,o:BDC};
  for(const c of chests)if(chestReady(c)&&dist(c,P)<62){const q=CH_T[chestTier(c)];return P.lvl<q.lvl?{label:q.n+': Level '+q.lvl+' nötig',o:c,fn:()=>say(q.n+' braucht Level '+q.lvl)}:{label:q.n+' öffnen',o:c,fn:()=>openChest(c)}}
  return null;
@@ -1343,6 +1382,12 @@ function drawDeco(d){
   case'wall':box(-24,-28,48,48,5,'#a9a4ba');shape('M-24 -4L24 -4M-4 -28L-4 -4M10 -4L10 20',null,2);box(-24,-28,48,9,4,'#c9c5d8',2);break;
   case'tent':shadow(0,16,30);poly([[-28,18],[0,-30],[28,18]],'#e8874f');poly([[-9,18],[0,-8],[9,18]],'#4a2f4f');break;
   case'fire':shadow(0,12,20);box(-18,6,36,9,4,'#8a5330');icon('fire',0,-6,30+Math.sin(time*9+d.p)*3);break;
+  case'obelisk':shadow(0,16,24);box(-21,10,42,10,3,'#4f4a66');poly([[-15,12],[-10,-52],[0,-70],[10,-52],[15,12]],'#6f6a8a');poly([[0,-70],[10,-52],[15,12],[0,12]],'#8782a6',0);g.globalAlpha=.65+Math.sin(time*2+d.p)*.3;ell(0,-30,4.5,10,'#8ff6ff',1.5);ell(0,-8,3,5,'#8ff6ff',0);g.globalAlpha=1;break;
+  case'statue':shadow(0,16,24);box(-19,2,38,18,3,'#a9a4ba');box(-14,-4,28,9,2,'#cbc6d8');poly([[-12,-2],[-9,-34],[9,-34],[12,-2]],'#cbc6d8');ell(0,-42,9,9,'#e4e0ee',2.5);g.lineWidth=4;g.strokeStyle='#ffd23f';g.beginPath();g.moveTo(15,-6);g.lineTo(15,-50);g.stroke();box(11,-12,8,4,1,'#ffd23f',1.5);ell(-4,-22,6,8,'#8ff6ff',1.5);break;
+  case'gate':{shadow(0,18,40);const a=.5+Math.sin(time*2+d.p)*.2;box(-36,-58,72,18,5,'#a9a4ba');box(-36,-46,14,64,3,'#8f8aaa');box(22,-46,14,64,3,'#8f8aaa');box(-42,12,84,10,3,'#6f6a8a');
+   g.save();g.beginPath();g.rect(-22,-42,44,58);g.clip();g.fillStyle='#2a1450';g.fillRect(-22,-42,44,58);for(let i=0;i<4;i++){g.globalAlpha=a*(1-i*.2);g.beginPath();g.ellipse(0,-12,18-i*4,26-i*5,time*(i%2?1:-1)*1.6,0,TAU);g.lineWidth=3;g.strokeStyle=['#c77dff','#8ff6ff','#b57bee','#fff'][i];g.stroke()}g.globalAlpha=1;g.restore();
+   for(let i=0;i<5;i++){const t=(time*.6+i*.21+d.p)%1;ell(Math.sin(i*5+time)*14,14-t*50,2.2,2.2,'#e9d6ff',0)}break}
+  case'brazier':shadow(0,14,18);box(-3,6,6,12,2,'#6b5560');box(-12,-2,24,10,4,'#8a6b7a');icon('fire',0,-14,28+Math.sin(time*9+d.p)*3);break;
   case'crystal':shadow(0,14,18);poly([[-12,14],[-17,-10],[-7,-18],[-2,14]],'#c77dff');poly([[-4,14],[-2,-30],[8,-36],[13,-18],[10,14]],'#8ff6ff');break;
   case'bone':box(-11,-3,22,6,3,'#efe8d0',2);for(const a of [-12,12]){ell(a,-3,4,4,'#efe8d0',2);ell(a,3,4,4,'#efe8d0',2)}break;
  }
@@ -2426,7 +2471,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1214a';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1214b';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
@@ -2799,6 +2844,8 @@ function drawMapArea(sx,sy,sw,sh,x,y,w,h,big){
  const pos=o=>[x+clamp((o.x/T-sx)/sw,0,1)*w,y+clamp((o.y/T-sy)/sh,0,1)*h],inside=o=>o.x/T>sx&&o.x/T<sx+sw&&o.y/T>sy&&o.y/T<sy+sh;
  const dot=(o,c,r)=>ell(...pos(o),r,r,c,1.2);
  if(!big)for(const c of chests)if(inside(c)&&chestReady(c))dot(c,CH_T[chestTier(c)].dot,2.4);
+ for(const q of lms)if(q.t=='mon'&&(big||inside(q)))dot(q,'#8ff6ff',big?3.5:2.2);else if(q.t=='camp'&&(big||inside(q)))dot(q,'#ff5d5d',big?4:2.6);
+ for(const q of gates)if(big||inside(q))icon('portal',...pos(q),big?16:11);
  for(const b of bosses)if(big||inside(b))icon('crown',...pos(b),big?18:13);
  for(const n of big?[spawnPos()]:npcs)if(inside(n))dot(n,'#fff',big?5:2);
  if(big)for(const n of npcs)if(n.po)dot(n,'#ffd23f',3);
