@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214f', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214g', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -86,8 +86,8 @@ async function boot() {
     auth = A.getAuth(fb); fs = S.initializeFirestore(fb, { experimentalForceLongPolling: true }); try { S.setLogLevel('error'); } catch { /* egal */ } db = R.getDatabase(fb); // Long-Polling statt WebChannel-Streams: stabil in Safari/iPad, mit VPN und Adblock
   } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
-    if (user && !NET.user && !user.emailVerified && !legacyAcc(user)) { NET.authState = 'out'; NET.showLogin = () => verifyScreen(user); verifyScreen(user); }
-    else if (user && !NET.user) { clearInterval(verifyTimer); NET.user = user; if (user.uid === OWNER) setTimeout(() => grandfather().catch(e => console.warn('legacy:', e)), 6000); authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
+    // Unbestätigte Konten: loadAccount() prüft, ob schon ein Spielstand existiert (altes Konto -> rein, neues Konto -> E-Mail bestätigen)
+    if (user && !NET.user) { clearInterval(verifyTimer); NET.user = user; if (user.uid === OWNER) setTimeout(() => grandfather().catch(e => console.warn('legacy:', e)), 6000); authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
     else if (!user && NET.user) location.reload();
     else if (!user) { NET.authState = 'out'; NET.showLogin = loginScreen; } // Anmeldefenster erst über den Menüknopf
   });
