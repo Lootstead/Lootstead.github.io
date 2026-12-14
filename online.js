@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214e', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214f', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -342,6 +342,7 @@ async function loadAccount() {
   localKey = 'funkelhain-cloud-' + uid;
   let snap = await retry(() => S.getDocFromServer(userRef)).catch(e => { e.step = 'Lesen'; throw e; });
   const previousSession = snap.exists() ? snap.data().sessionId : null;
+  if (!snap.exists() && !NET.user.emailVerified) { const e = new Error('permission-denied'); e.code = 'permission-denied'; e.step = 'Lesen'; e.nodoc = uid; throw e; } // neues, unbestätigtes Konto
   if (!snap.exists()) {
     const name = await askName((NET.user.displayName || '').split(' ')[0].slice(0, 16));
     await retry(() => S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() }), 3, 15000).catch(e => { e.step = 'Konto anlegen'; throw e; });
