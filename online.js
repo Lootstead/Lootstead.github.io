@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214b', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214c', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -86,14 +86,25 @@ async function boot() {
     auth = A.getAuth(fb); fs = S.initializeFirestore(fb, { experimentalForceLongPolling: true }); try { S.setLogLevel('error'); } catch { /* egal */ } db = R.getDatabase(fb); // Long-Polling statt WebChannel-Streams: stabil in Safari/iPad, mit VPN und Adblock
   } catch (e) { console.error(e); return unavailable('Firebase ist gerade nicht erreichbar. Lade die Seite später neu.'); }
   A.onAuthStateChanged(auth, user => {
-    if (user && !NET.user && !user.emailVerified) { NET.authState = 'out'; NET.showLogin = () => verifyScreen(user); verifyScreen(user); }
-    else if (user && !NET.user) { clearInterval(verifyTimer); NET.user = user; authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
+    if (user && !NET.user && !user.emailVerified && !legacyAcc(user)) { NET.authState = 'out'; NET.showLogin = () => verifyScreen(user); verifyScreen(user); }
+    else if (user && !NET.user) { clearInterval(verifyTimer); NET.user = user; if (user.uid === OWNER) setTimeout(() => grandfather().catch(e => console.warn('legacy:', e)), 6000); authUid = user.uid; NET.authState = 'in'; loadAccount().catch(loadFailed); }
     else if (!user && NET.user) location.reload();
     else if (!user) { NET.authState = 'out'; NET.showLogin = loginScreen; } // Anmeldefenster erst über den Menüknopf
   });
 }
 
 // E-Mail/Passwort-Konten müssen ihre Adresse bestätigen (Google-Konten sind schon bestätigt): so können Bots nicht massenhaft Konten anlegen
+// Konten, die vor der E-Mail-Bestätigung existierten, brauchen sie nicht (nur neue Konten müssen bestätigen)
+const LEGACY_BEFORE = Date.parse('2026-12-14T11:15:00Z');
+const legacyAcc = u => { try { return Date.parse(u.metadata.creationTime) < LEGACY_BEFORE; } catch { return false; } };
+// Besitzer: schaltet alle vorhandenen Spielstände einmalig für die Datenbank frei (legacy/<uid>)
+async function grandfather() {
+  if (localStorage.getItem('lootstead-legacy1')) return;
+  const snap = await S.getDocs(S.collection(fs, 'users'));
+  const upd = {}; snap.forEach(d => { upd['legacy/' + d.id] = true; });
+  if (Object.keys(upd).length) await R.update(R.ref(db), upd);
+  localStorage.setItem('lootstead-legacy1', String(Object.keys(upd).length));
+}
 let verifyTimer = null;
 function verifyScreen(user) {
   screen(`<p>Bitte bestätige deine E-Mail-Adresse.<br>Wir haben eine Mail an <b>${(user.email || '').replace(/[<>&"]/g, '')}</b> geschickt. Schau auch im Spam-Ordner nach.</p>
