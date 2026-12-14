@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214g', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214h', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -106,8 +106,8 @@ async function grandfather() {
   localStorage.setItem('lootstead-legacy1', String(Object.keys(upd).length));
 }
 let verifyTimer = null;
-function verifyScreen(user) {
-  screen(`<p>Bitte bestätige deine E-Mail-Adresse.<br>Wir haben eine Mail an <b>${(user.email || '').replace(/[<>&"]/g, '')}</b> geschickt. Schau auch im Spam-Ordner nach.</p>
+function verifyScreen(user, why) {
+  screen(`${why ? `<p style="font-size:11px;opacity:.7">Info: ${why} · ${user.uid.slice(0, 8)} · v${NET.ver}</p>` : ''}<p>Bitte bestätige deine E-Mail-Adresse.<br>Wir haben eine Mail an <b>${(user.email || '').replace(/[<>&"]/g, '')}</b> geschickt. Schau auch im Spam-Ordner nach.</p>
     <button id="chk">Ich habe bestätigt</button><button id="again" class="alt">Mail erneut senden</button><button id="out" class="link">Abmelden</button>`);
   const check = async () => {
     try { await user.reload(); if (user.emailVerified) { await user.getIdToken(true); clearInterval(verifyTimer); location.reload(); } else err('Noch nicht bestätigt.'); } catch (e) { err(nice(e)); }
@@ -136,7 +136,7 @@ function loginScreen() {
 function loadFailed(e) {
   console.error(e);
   // Unbestätigtes Konto ohne Spielstand in der Cloud = faktisch neues Konto: erst E-Mail bestätigen
-  if (e && e.step === 'Lesen' && e.code === 'permission-denied' && NET.user && !NET.user.emailVerified) { const u = NET.user; NET.user = null; NET.authState = 'out'; NET.showLogin = () => verifyScreen(u); verifyScreen(u); return; }
+  if (e && e.step === 'Lesen' && e.code === 'permission-denied' && NET.user && !NET.user.emailVerified) { const u = NET.user; NET.user = null; NET.authState = 'out'; const why = e.nodoc ? 'kein Spielstand in der Cloud' : 'Lesen verweigert (' + e.code + ')'; NET.showLogin = () => verifyScreen(u, why); verifyScreen(u, why); return; }
   // Wichtig: Bei Ladefehlern NIE mit leerem Stand starten, sonst würde er den echten überschreiben.
   screen(`<p>Dein Spielstand konnte nicht geladen werden. Es wurde nichts verändert.</p><button id="retry">Erneut versuchen</button><button id="out" class="link">Abmelden</button>`);
   err(nice(e) + (e && e.step ? ' [' + e.step + ']' : ''));
