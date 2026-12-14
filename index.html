@@ -2299,11 +2299,13 @@ function drawLoot(){
   if(o<.25){g.fillStyle='rgba(255,255,255,'+(1-o*4)+')';g.fillRect(0,0,W,H)}
  }
 }
-let invPage=0,invTab='weapon';
+let invPage=0,invTab='weapon',invSort='all';
 function openInv(){state='inv';joy=null;held=null;invTab='weapon';invPage=0;invSel=P.weapon}
 const has=it=>it.kind=='weapon'?P.owned.includes(it.id):it.kind=='armor'?!!P.armor[it.id]:!!P.spells[it.id];
 // Gefundene zuerst, beste oben
-const invList=()=>POOL[invTab]().map(d=>({kind:invTab,id:d.id,d})).sort((a,b)=>has(b)-has(a)||b.d.rar-a.d.rar||stars(starKey(b))-stars(starKey(a)));
+const invList=()=>{let l=POOL[invTab]().map(d=>({kind:invTab,id:d.id,d}));if(invTab=='weapon'&&invSort!='all'&&invSort!='str')l=l.filter(it=>it.d.cls==invSort);
+ if(invTab=='weapon'&&invSort=='str')return l.sort((a,b)=>has(b)-has(a)||strength(b.d)-strength(a.d)||b.d.rar-a.d.rar);
+ return l.sort((a,b)=>has(b)-has(a)||b.d.rar-a.d.rar||stars(starKey(b))-stars(starKey(a)))};
 const equipped=it=>it.kind=='weapon'?P.weapon==it.id:it.kind=='armor'?P.gear[it.id[0]]==it.id:P.slots.includes(it.id);
 function equip(it,slot){
  if(it.kind=='weapon')P.weapon=it.id;
@@ -2318,17 +2320,19 @@ function drawInventory(){
  const tabs=[['weapon','Waffen'],['armor','Rüstung'],['spell','Zauber']],tw=(w-104)/3;
  tabs.forEach(([k,n],i)=>btn(x+8+i*(tw+3),y+8,tw,32,n,invTab==k?'#ffc83d':'#c4bfd0',()=>{invTab=k;invPage=0;invSel=null}));
  btn(x+w-84,y+8,76,32,'Zurück','#e8584f',()=>state='play');
+ if(invTab=='weapon'){const fl=[['all','Alle'],['warrior','Krieger'],['mage','Magier'],['healer','Heiler'],['str','Stärke']],fw=((W>H&&H<640?w*.56:w)-24-4*4)/5;
+  fl.forEach(([k,n],i)=>{const fx=x+12+i*(fw+4);buttons.push({x:fx,y:y+62,w:fw,h:26,fn:()=>{invSort=k;invPage=0;invSel=null}});box(fx,y+62,fw,26,13,invSort==k?'#7cd37c':'#e6def2',2.5);txt(n,fx+fw/2,y+76,Math.min(12,fw/5.2),INK,'center',0)})}
  const found=list.filter(has).length;
  txt('Gefunden '+found+' / '+list.length+'   ·   Leben '+P.max+'  Abwehr '+Math.round(defense()*100)+'%'+(setBonus()?'  Set-Bonus':''),x+12,y+54,11,'#6b4a7a','left',0);
- const gw=wide?w*.56:w,gh=wide?h-110:h-300,cw=(gw-48)/4,rows=Math.max(2,Math.min(3,Math.floor(gh/62))),ch=Math.min(86,(gh-8*rows)/rows),per=4*rows,pages=Math.max(1,Math.ceil(list.length/per));invPage%=pages;
- list.slice(invPage*per,(invPage+1)*per).forEach((it,i)=>{const bx=x+12+(i%4)*(cw+8),by=y+64+Math.floor(i/4)*(ch+8),ok=has(it),k=starKey(it);
+ const off=invTab=='weapon'?30:0,gw=wide?w*.56:w,gh=(wide?h-110:h-300)-off,cw=(gw-48)/4,rows=Math.max(2,Math.min(3,Math.floor(gh/62))),ch=Math.min(86,(gh-8*rows)/rows),per=4*rows,pages=Math.max(1,Math.ceil(list.length/per));invPage%=pages;
+ list.slice(invPage*per,(invPage+1)*per).forEach((it,i)=>{const bx=x+12+(i%4)*(cw+8),by=y+64+off+Math.floor(i/4)*(ch+8),ok=has(it),k=starKey(it);
   box(bx,by,cw,ch,10,ok?RAR[it.d.rar].c:'#b9b4c6',invSel==it.id?5:2);buttons.push({x:bx,y:by,w:cw,h:ch,fn:()=>invSel=it.id});
   if(!ok){txt('?',bx+cw/2,by+ch/2,26,RAR[it.d.rar].c);return}
   drawItem(it,bx+cw/2,by+ch/2,Math.min(cw,ch)*.85);
   if(it.kind=='spell')txt('Lv '+spellLv(it.id),bx+cw-18,by+ch-10,11);else{if(stars(k)){icon('star',bx+11,by+ch-11,13);txt(String(stars(k)),bx+23,by+ch-10,11)}
    if(dups(k)){box(bx+cw-28,by+3,25,16,7,'#3b2440',0);txt('+'+dups(k),bx+cw-15.5,by+11,11,'#fff','center',0)}}
   if(equipped(it))txt('Aktiv',bx+19,by+11,10,'#7dff8a')});
- const py=y+64+rows*(ch+8);
+ const py=y+64+off+rows*(ch+8);
  btn(x+12,py,50,28,'<','#bfe6ff',()=>invPage=(invPage+pages-1)%pages);btn(x+gw-62,py,50,28,'>','#bfe6ff',()=>invPage=(invPage+1)%pages);
  txt('Seite '+(invPage+1)+' / '+pages,x+gw/2,py+15,13,INK,'center',0);
  const s=list.find(a=>a.id==invSel)||list.find(equipped)||list[0],d=s.d,ok=has(s),k=starKey(s),dx=wide?x+gw+4:x+14,dw=wide?w-gw-16:w-28;
@@ -2422,7 +2426,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1213f';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1214a';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
