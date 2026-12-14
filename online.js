@@ -13,7 +13,7 @@ const VERIFIED = [OWNER];
 const G = window.GAME || {}; // Spiel-Schnittstelle: gibt es nur einmal (siehe index.html), nicht über die Konsole abrufbar
 let authUid = null; // Konto-ID nur im Modul, nicht über die Konsole änderbar
 const NET = {
-  ver: '1214c', user: null, name: '', ready: false, online: false, serverId: null, status: '',
+  ver: '1214d', user: null, name: '', ready: false, online: false, serverId: null, status: '',
   pending: null, lobbyOwner: null, seats: {}, lobbyInfo: null, invitedAt: {},
   isVerified: uid => VERIFIED.includes(uid),
   isOwner: () => authUid === OWNER,
@@ -137,7 +137,7 @@ function loadFailed(e) {
   console.error(e);
   // Wichtig: Bei Ladefehlern NIE mit leerem Stand starten, sonst würde er den echten überschreiben.
   screen(`<p>Dein Spielstand konnte nicht geladen werden. Es wurde nichts verändert.</p><button id="retry">Erneut versuchen</button><button id="out" class="link">Abmelden</button>`);
-  err(nice(e));
+  err(nice(e) + (e && e.step ? ' [' + e.step + ']' : ''));
   on('#retry', () => location.reload());
   on('#out', () => A.signOut(auth));
 }
@@ -338,15 +338,15 @@ async function loadAccount() {
   if (ban && ban.exists()) { NET.banned = true; return screen('<p class="err">Dieses Konto wurde gesperrt.</p>'); }
   userRef = S.doc(fs, 'users', uid);
   localKey = 'funkelhain-cloud-' + uid;
-  let snap = await retry(() => S.getDocFromServer(userRef));
+  let snap = await retry(() => S.getDocFromServer(userRef)).catch(e => { e.step = 'Lesen'; throw e; });
   const previousSession = snap.exists() ? snap.data().sessionId : null;
   if (!snap.exists()) {
     const name = await askName((NET.user.displayName || '').split(' ')[0].slice(0, 16));
-    await retry(() => S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() }), 3, 15000);
+    await retry(() => S.setDoc(userRef, { schema: 1, rev: 0, name, sessionId, updatedAt: S.serverTimestamp() }), 3, 15000).catch(e => { e.step = 'Konto anlegen'; throw e; });
     snap = await retry(() => S.getDocFromServer(userRef));
   } else {
     // Sitzung übernehmen: das alte Gerät darf ab jetzt nicht mehr speichern
-    await retry(() => S.updateDoc(userRef, { sessionId, updatedAt: S.serverTimestamp() }), 3, 15000);
+    await retry(() => S.updateDoc(userRef, { sessionId, updatedAt: S.serverTimestamp() }), 3, 15000).catch(e => { e.step = 'Sitzung'; throw e; });
   }
   const cloud = { ...snap.data(), sessionId }, local = readLocal(); // Sitzungs-ID kennen wir selbst: kein zweiter Server-Weg nötig
   NET.name = cloud.name; baseRev = cloud.rev;
