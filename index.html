@@ -182,7 +182,9 @@ function setWorld(name){
 // Nur Monster in der Nähe existieren
 let king=null,streamT=0,DG=null; // DG = laufender Dungeon
 function spawnAll(){enemies=[];shots=[];drops=[];king=null;loaded.clear();streamT=0}
+let ownerPetDone=0;
 function stream(){
+ if(!ownerPetDone&&P.cls&&!testMode&&isOwner()&&NET.ready){ownerPetDone=1;if(petCnt('kronos')<1){petAdd('kronos');if(!P.pet){P.pet='kronos';refreshStats()}save();say('Owner-Haustier Kronos erhalten!')}}
  for(const q of lms)if(!q.seen&&dist(q,P)<9*T){q.seen=1;say((q.t=='camp'?'Lager entdeckt: ':q.t=='gate'?'Dungeon-Eingang: ':'Entdeckt: ')+q.name);jingle([523,659])}
  const px=Math.floor(P.x/T/CH),py=Math.floor(P.y/T/CH),now=Date.now();
  for(const [k,[cx,cy]] of loaded)if(Math.abs(cx-px)>3||Math.abs(cy-py)>3){loaded.delete(k);enemies=enemies.filter(e=>e.chunk!==k)}
@@ -511,15 +513,31 @@ const PETS=[
  {id:'minidrake',name:'Mini-Drache',rar:4,fly:1,b:{dmg:.12},info:'+12% Schaden'},
  {id:'ghostcat',name:'Geisterkätzchen',rar:5,fly:1,b:{mag:190,spd:.06},info:'Saugt Beute an, +6% Tempo'},
  {id:'starfox',name:'Sternenfuchs',rar:6,b:{hp:.12,dmg:.1},info:'+12% Leben, +10% Schaden'},
- {id:'miniwhale',name:'Mini-Sternenwal',rar:7,fly:1,b:{dmg:.15,hp:.1,mag:120},info:'+15% Schaden, +10% Leben'}];
-const petBy=id=>PETS.find(p=>p.id==id),petCnt=id=>Math.max(0,(P.petn[id]||(P.pets.includes(id)&&!(P.pin||{})[id]&&!(P.ps||{})[id]?1:0))+((P.pin||{})[id]||0)-((P.ps||{})[id]||0)),myPet=()=>P.pets&&P.pets.includes(P.pet)&&petCnt(P.pet)>0?petBy(P.pet):null,petPrice=p=>RAR[p.rar].sell*2;
+ {id:'miniwhale',name:'Mini-Sternenwal',rar:7,fly:1,b:{dmg:.15,hp:.1,mag:120},info:'+15% Schaden, +10% Leben'},
+ {id:'bunny',name:'Hoppelhase',rar:1,b:{spd:.05},info:'+5% Tempo'},
+ {id:'duckling',name:'Entenküken',rar:1,b:{coin:.06},info:'+6% Münzen'},
+ {id:'piggy',name:'Sparschwein',rar:2,b:{coin:.1,mag:50},info:'+10% Münzen, sammelt etwas ein'},
+ {id:'beetlet',name:'Glitzerkäfer',rar:2,b:{hp:.07},info:'+7% Leben'},
+ {id:'turtle',name:'Panzerchen',rar:3,b:{hp:.11},info:'+11% Leben'},
+ {id:'batty',name:'Mini-Fledermaus',rar:3,fly:1,b:{spd:.1,dmg:.04},info:'+10% Tempo, +4% Schaden'},
+ {id:'cactus',name:'Kaktusling',rar:3,b:{dmg:.1},info:'+10% Schaden'},
+ {id:'pixie',name:'Pixie',rar:4,fly:1,b:{mag:150,spd:.08},info:'Saugt Beute an, +8% Tempo'},
+ {id:'lavapup',name:'Lava-Welpe',rar:4,b:{dmg:.14},info:'+14% Schaden'},
+ {id:'stormbird',name:'Sturmvogel',rar:5,fly:1,b:{dmg:.12,spd:.1},info:'+12% Schaden, +10% Tempo'},
+ {id:'crystalcat',name:'Kristallluchs',rar:5,b:{coin:.25,hp:.08},info:'+25% Münzen, +8% Leben'},
+ {id:'phoenix',name:'Mini-Phönix',rar:6,fly:1,b:{dmg:.16,hp:.1},info:'+16% Schaden, +10% Leben'},
+ {id:'unicorn',name:'Sternen-Einhorn',rar:6,b:{hp:.14,spd:.1,mag:100},info:'+14% Leben, +10% Tempo'},
+ {id:'voiddrake',name:'Schattendrache',rar:7,fly:1,b:{dmg:.2,hp:.1},info:'+20% Schaden, +10% Leben'},
+ {id:'celestial',name:'Himmelsdrache',rar:7,fly:1,b:{coin:.3,dmg:.18,mag:160},info:'+30% Münzen, +18% Schaden'},
+ {id:'kronos',name:'Kronos',rar:9,fly:1,own:1,b:{hp:.3,dmg:.3,spd:.15,coin:.5,mag:300},info:'Nur für den Owner'}];
+const petBy=id=>PETS.find(p=>p.id==id),petCnt=id=>Math.max(0,(P.petn[id]||(P.pets.includes(id)&&!(P.pin||{})[id]&&!(P.ps||{})[id]?1:0))+((P.pin||{})[id]||0)-((P.ps||{})[id]||0)),myPet=()=>{const p=P.pets&&P.pets.includes(P.pet)&&petCnt(P.pet)>0?petBy(P.pet):null;return p&&p.own&&!(typeof isOwner=='function'&&isOwner())?null:p},petPrice=p=>RAR[p.rar].sell*2;
 function petB(k){const p=myPet();return p&&p.b[k]||0}
 // Pet-Fund: eher häufig, aber meist einfache Tiere; die guten sind sehr selten (Truhen, Dungeons).  Doppelte bleiben als eigene Exemplare; Verkauf im Haustier-Menü.
 let petFound=null;
 function tryPet(chance){
  if(testMode||!P.cls||Math.random()>chance)return;
- const w=PETS.map(p=>1/Math.pow(2.3,p.rar));let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<PETS.length-1&&(r-=w[i])>0)i++;
- const p=PETS[i],dupe=petCnt(p.id)>0;
+ const pool=PETS.filter(p=>!p.own),w=pool.map(p=>1/Math.pow(2.3,p.rar));let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;while(i<pool.length-1&&(r-=w[i])>0)i++;
+ const p=pool[i],dupe=petCnt(p.id)>0;
  if(!dupe)P.pets=[...P.pets,p.id];P.petn[p.id]=(P.petn[p.id]||0)+1;if(!P.pet){P.pet=p.id;refreshStats()}
  petFound={p,dupe,n:petCnt(p.id),t:5};jingle([523,659,784,1047,1319,1568]);save();
 }
@@ -555,6 +573,7 @@ function drawPetFB(id,t,mv,bk,sc){
 }
 // Kleine Figuren (ca. 24 px hoch), Nullpunkt = Boden mittig, blickt nach rechts
 function drawPetArt(id,t,mv,flip,sc=1,dir='s'){
+ if(PGEN[id]){drawGen(id,t,mv,flip,sc,dir);return}
  if(dir!='s'){drawPetFB(id,t,mv,dir=='u',sc);return}
  g.save();g.scale((flip?-1:1)*sc,sc);
  const b=Math.sin(t*(mv?12:4)),L=mv?Math.sin(t*14)*2.5:0;
@@ -571,8 +590,115 @@ function drawPetArt(id,t,mv,flip,sc=1,dir='s'){
  g.restore();
 }
 let petSel='';
-const PETDESC={slimey:'Wackelt fröhlich hinter dir her und hält dich ein bisschen robuster.',shroomy:'Ein neugieriger Pilz, der Beute für dich zusammenkehrt.',firefly:'Leuchtet im Dunkeln und macht dich flinker auf den Beinen.',frostpup:'Frisch aus dem Eisgebirge: beißt zu und wärmt dir trotzdem das Herz.',owlet:'Klug und aufmerksam, findet jede Münze am Wegesrand.',minimimic:'Sieht aus wie eine Truhe, schnappt aber nur nach Münzen.',minidrake:'Spuckt Funken und verleiht deinen Angriffen Feuerkraft.',ghostcat:'Schwebt lautlos und zieht Beute wie von Geisterhand an.',starfox:'Aus Sternenstaub geboren, stärkt Leben und Schlagkraft.',miniwhale:'Schwimmt durch die Luft und bringt kosmische Kraft mit.'};
+const PETDESC={bunny:'Hoppelt flink neben dir her und macht dich ein Stück flotter.',duckling:'Watschelt schnatternd hinterher und findet ab und zu extra Münzen.',piggy:'Ein pralles Sparschwein, das Münzen und Beute zu sich lockt.',beetlet:'Sein glänzender Panzer macht dich ein bisschen zäher.',turtle:'Langsam, aber mit einem Panzer, der dich spürbar robuster macht.',batty:'Flattert aufgeregt um dich herum und beschleunigt dich.',cactus:'Piksig, aber treu. Seine Stacheln verleihen dir mehr Schlagkraft.',pixie:'Eine funkelnde Fee, die Beute anzieht und dich beflügelt.',lavapup:'Ein heißblütiger Welpe, dessen Flamme deine Angriffe verstärkt.',stormbird:'Reitet auf dem Wind und lädt deine Treffer mit Blitzen auf.',crystalcat:'Ein schimmernder Luchs, der Münzen magisch anzieht.',phoenix:'Aus der Asche geboren: brennt für dich und stärkt dein Leben.',unicorn:'Ein sanftes Einhorn aus Sternenstaub, das dich schützt und beschleunigt.',voiddrake:'Ein Drache aus purer Dunkelheit mit gewaltiger Zerstörungskraft.',celestial:'Ein himmlischer Drache, der Reichtum und Macht über dich ausschüttet.',kronos:'Kronos, der goldene Herrscher. Nur der Owner darf ihn besitzen.',slimey:'Wackelt fröhlich hinter dir her und hält dich ein bisschen robuster.',shroomy:'Ein neugieriger Pilz, der Beute für dich zusammenkehrt.',firefly:'Leuchtet im Dunkeln und macht dich flinker auf den Beinen.',frostpup:'Frisch aus dem Eisgebirge: beißt zu und wärmt dir trotzdem das Herz.',owlet:'Klug und aufmerksam, findet jede Münze am Wegesrand.',minimimic:'Sieht aus wie eine Truhe, schnappt aber nur nach Münzen.',minidrake:'Spuckt Funken und verleiht deinen Angriffen Feuerkraft.',ghostcat:'Schwebt lautlos und zieht Beute wie von Geisterhand an.',starfox:'Aus Sternenstaub geboren, stärkt Leben und Schlagkraft.',miniwhale:'Schwimmt durch die Luft und bringt kosmische Kraft mit.'};
 const PETBOX={slimey:[-.5,-7.5,23,17],shroomy:[-.5,-10.5,25,23],firefly:[-.5,-4.5,25,25],frostpup:[.5,-11,29,22],owlet:[-.5,-11.5,21,23],minimimic:[-.5,-10,19,20],minidrake:[-2,-12.5,28,19],ghostcat:[-3,-15.5,24,21],starfox:[-3.5,-11.5,37,23],miniwhale:[-3.5,-12.5,31,19]};
+
+const PGEN={
+bunny:{k:'quad',c:'#f4efe6',d:'#f6a5b8',a:'#ffffff',f:['earsL','cheeks','tail']},
+duckling:{k:'bird',c:'#ffe066',d:'#ff9a2e',a:'#fff2a8',f:[]},
+piggy:{k:'quad',c:'#ffb3c7',d:'#e8738f',a:'#ffd3df',f:['ears','snout','tail']},
+beetlet:{k:'bug',c:'#3fae7a',d:'#1f6a4a',a:'#bff5d8',f:['antenna','spots']},
+turtle:{k:'quad',c:'#9bd67f',d:'#4f8a3f',a:'#e8d28a',f:['shell'],sh:'#5fa84a'},
+batty:{k:'bird',c:'#6a5a8a',d:'#2b2145',a:'#a898c8',f:['ears','batwings','fangs']},
+cactus:{k:'blob',c:'#5fb85a',d:'#2f7a35',a:'#ff8fb8',f:['spikes','flower','cheeks']},
+pixie:{k:'blob',c:'#ffd6f5',d:'#ff7ad9',a:'#bff0ff',f:['wings','sparkle','hat'],wc:'#cfeeff'},
+lavapup:{k:'quad',c:'#ff7a3c',d:'#a8321a',a:'#ffd45c',f:['ears','flame','tail']},
+stormbird:{k:'bird',c:'#5c8cff',d:'#2a4ab0',a:'#dbe6ff',f:['crest','bolt']},
+crystalcat:{k:'quad',c:'#9be8ff',d:'#4aa8d8',a:'#ffffff',f:['ears','crystals','tail']},
+phoenix:{k:'bird',c:'#ff6a2e',d:'#ffb300',a:'#ffe27a',f:['crest','wings','flame']},
+unicorn:{k:'quad',c:'#ffffff',d:'#d78bff',a:'#ffe0f6',f:['horn','mane','ears','tail']},
+voiddrake:{k:'quad',c:'#3a2a6a',d:'#b36bff',a:'#6a4ab0',f:['wings','horn','spikes','glow']},
+celestial:{k:'quad',c:'#7fe0ff',d:'#ffe27a',a:'#d8f6ff',f:['wings','horn','halo','spikes'],wc:'#fff6c0'},
+kronos:{k:'quad',c:'#ffd23d',d:'#b8741a',a:'#fff3b0',f:['wings','horn','crown','halo','spikes','glow'],wc:'#fff0a0'}};
+for(const k in PGEN)PETBOX[k]=k=='kronos'?[0,-15,36,36]:[0,-13,32,30];
+function drawGen(id,t,mv,flip,sc,dir){
+ const s=PGEN[id],c=s.c,d=s.d,a=s.a,f=s.f,has=x=>f.includes(x),K=s.k,wc=has('batwings')?d:(s.wc||a);
+ const b=Math.sin(t*(mv?12:4)),L=mv?Math.sin(t*14)*2.5:0,fw=Math.sin(t*(mv?14:7))*.55,Y='#ffe27a';
+ g.save();g.scale((flip?-1:1)*sc,sc);
+ if(has('glow')){g.globalAlpha=.22+.1*Math.sin(t*4);ell(0,-12,17,17,d,0);g.globalAlpha=1}
+ if(has('halo'))ell(dir=='s'?4:0,-26+b*.4,7,2.4,Y,2);
+ const spark=()=>{if(!has('sparkle'))return;for(let i=0;i<3;i++){const x=Math.cos(t*2+i*2.1)*13,y=-11+Math.sin(t*2+i*2.1)*10;poly([[x,y-2.4],[x+.9,y-.9],[x+2.4,y],[x+.9,y+.9],[x,y+2.4],[x-.9,y+.9],[x-2.4,y],[x-.9,y-.9]],'#fff6a0',1)}};
+ if(dir=='s'){
+  if(has('wings')||has('batwings')){g.save();g.translate(-2,-12);g.rotate(-.4+fw);poly([[0,0],[-12,-12],[-6,-2],[-10,3],[0,2]],wc,2);g.restore()}
+  if(K=='quad'){
+   for(const x of[-5,4])box(x+L*(x<0?1:-1)*.5,-4,3.4,4,1.5,d,1.8);
+   if(has('tail'))has('flame')?poly([[-8,-9],[-14,-13-b],[-12,-9],[-16,-8],[-9,-6]],'#ffd45c',1.8):ell(-10,-9,3,3,a,2);
+   if(has('spikes'))for(const x of[-7,-3,1])poly([[x-2,-13],[x,-18],[x+2,-13]],d,1.8);
+   if(has('crystals'))for(const x of[-6,-2,2])poly([[x-1.6,-12],[x,-19-(x&1)*2],[x+1.6,-12]],a,1.8);
+   if(has('shell')){ell(-1,-8,8.5,6,c,2.5);ell(-2,-12,9,7,s.sh,2.5);shape('M-2 -19L-2 -6M-9 -12L5 -12',null,1.4)}
+   else{ell(-1,-8,8.5,6,c,2.5);ell(-1,-6,5,3,a,0)}
+   if(has('mane')){ell(2,-15,3.5,3.5,d,1.6);ell(-3,-13,3.2,3.2,'#8fd8ff',1.6)}
+   if(has('tail')&&has('mane'))ell(-10,-9,3,3.4,d,2);
+   ell(7,-11+b*.4,6,5.5,c,2.5);
+   if(has('earsL')){ell(5,-20,2,6,c,2);ell(8,-19.5,2,5.5,c,2);ell(5,-20,.8,4,d,0)}
+   if(has('ears'))poly([[3,-14],[4,-20],[8,-15]],d,1.8);
+   if(has('snout'))ell(12,-10,2.8,2.2,d,1.8);
+   if(has('horn'))poly([[8,-15],[11,-25],[12,-15]],Y,1.8);
+   if(has('flame'))poly([[3,-16],[5,-23-b],[7,-17],[9,-22],[10,-16]],'#ffd45c',1.8);
+   if(has('crown'))poly([[3,-16],[3,-22],[6,-19],[8,-24],[10,-19],[13,-22],[13,-16]],Y,1.8);
+   ell(9,-12,1.3,1.7,INK,0);if(has('cheeks'))ell(10,-9,1.6,1,d,0);
+  }else if(K=='bird'){
+   for(const x of[-2,2])box(x+L*.3,-3,1.6,3.5,.8,d,1.5);
+   if(has('bolt'))poly([[-9,-17],[-6,-17],[-8,-13],[-5,-13],[-11,-5],[-9,-12],[-12,-12]],'#ffe45c',1.4);
+   poly([[-7,-9],[-14,-12+(has('flame')?-b:0)],[-13,-7]],d,1.8);
+   ell(0,-9+b*.3,8,7.5,c,2.5);ell(2,-7,4.5,4,a,0);
+   g.save();g.translate(-1,-10);g.rotate(.2+fw*.6);ell(-3,0,6,3,has('batwings')?d:(has('wings')?d:s.d),2);g.restore();
+   ell(5,-15,5,4.8,c,2.5);
+   if(has('ears')){poly([[3,-18],[3,-24],[6,-19]],d,1.8);poly([[6,-18],[8,-23],[9,-17]],d,1.8)}
+   if(has('crest'))poly([[2,-19],[1,-25],[5,-20],[6,-26],[8,-19]],has('flame')?'#ffd45c':d,1.8);
+   poly([[9,-15.5],[14.5,-14],[9,-12.5]],d,1.8);
+   if(has('fangs'))poly([[9,-12.5],[9.7,-10.5],[10.6,-12.5]],'#fff',1);
+   ell(7,-16.5,1.3,1.6,INK,0);
+  }else if(K=='blob'){
+   const hh=has('spikes')?9.5:8;ell(0,-hh+b*.3,9,hh,c,2.5);
+   if(has('spikes'))for(const x of[-5,0,5])poly([[x-1.6,-16],[x,-21],[x+1.6,-16]],d,1.6);
+   if(has('flower')){ell(4,-19,3,3,a,1.8);ell(4,-19,1,1,'#ffe066',0)}
+   if(has('hat'))poly([[-5,-15],[1,-26],[6,-15]],d,1.8);
+   ell(-3,-8,1.6,2,INK,0);ell(3,-8,1.6,2,INK,0);shape('M-1 -4Q0 -2.5 1 -4',null,1.5);
+   if(has('cheeks')){ell(-6,-5,1.7,1,d,0);ell(6,-5,1.7,1,d,0)}
+   if(has('wings')){g.save();g.translate(6,-12);g.rotate(.5-fw*.5);ell(4,-3,6,2.4,wc,1.6);g.restore()}
+  }else{
+   for(const x of[-4,0,4])shape(`M${x} -4L${x+L*(x<0?1:-1)*.5} 0`,null,1.6);
+   ell(-1,-7,8.5,6,c,2.5);shape('M-1 -13L-1 -1',null,1.5);
+   if(has('spots'))for(const q of[[-5,-9],[3,-9],[-5,-5],[3,-4]])ell(q[0],q[1],1.4,1.4,d,0);
+   ell(8,-8+b*.3,4,3.8,d,2.2);ell(9.5,-9,1,1.3,INK,0);
+   if(has('antenna'))shape('M9 -11Q10 -16 14 -16M7 -11Q7 -17 9 -20',null,1.6);
+  }
+  spark();
+ }else{
+  const bk=dir=='u';
+  if(has('wings')||has('batwings'))for(const e of[-1,1]){g.save();g.translate(e*4,-12);g.rotate(e*(.5+fw));poly([[0,0],[e*12,-10],[e*6,-1],[e*10,3],[0,2]],wc,2);g.restore()}
+  if(has('halo'))ell(0,-26+b*.3,7,2.4,Y,2);
+  for(const x of[-4,4])box(x-1.7+L*(x<0?.5:-.5),-4,3.4,3.5,1.5,K=='bird'?d:d,1.8);
+  if(bk&&has('tail')||bk&&K=='bird'&&!has('flame')){ell(0,-5,3,3,K=='bird'?d:a,1.8)}
+  if(bk&&has('flame'))poly([[-3,-6],[0,-14-b],[3,-6]],'#ffd45c',1.8);
+  ell(0,-9+b*.3,K=='blob'?9:8,K=='blob'?9:8,c,2.5);
+  if(has('shell')&&bk){ell(0,-9,9,8.5,s.sh,2.5);shape('M0 -17L0 -1M-8 -9L8 -9',null,1.4)}
+  if(!bk&&K!='blob')ell(0,-6,5,4,a,0);
+  if(has('spikes'))for(const x of[-4,0,4])poly([[x-2,bk?-12:-16],[x,bk?-18:-21],[x+2,bk?-12:-16]],d,1.6);
+  if(has('crystals'))for(const x of[-4,0,4])poly([[x-1.6,-15],[x,-22-(x?0:2)],[x+1.6,-15]],a,1.8);
+  if(K!='blob'){ell(0,-15+b*.3,6.5,5.8,c,2.5);
+   if(has('earsL'))for(const e of[-1,1]){ell(e*3.2,-24,2.2,6,c,2);if(!bk)ell(e*3.2,-23.5,1,4,d,0)}
+   if(has('ears'))for(const e of[-1,1])poly([[e*2,-19],[e*6.5,-25],[e*7,-18]],d,1.8);
+   if(has('mane')&&bk)ell(0,-14,5,5,d,1.6);
+   if(has('horn'))poly([[-2,-19],[0,-29],[2,-19]],Y,1.8);
+   if(has('crown'))poly([[-5,-19],[-5,-25],[-2.5,-22],[0,-27],[2.5,-22],[5,-25],[5,-19]],Y,1.8);
+   if(has('crest'))poly([[-3,-19],[-4,-25],[0,-21],[1,-27],[3,-19]],has('flame')?'#ffd45c':d,1.8);
+   if(has('flame')&&K=='quad')poly([[-3,-19],[-1,-26-b],[1,-20],[3,-25],[4,-19]],'#ffd45c',1.8);
+   if(has('antenna'))shape('M-2 -19Q-4 -24 -7 -24M2 -19Q4 -24 7 -24',null,1.6);
+   if(!bk){for(const e of[-1,1])ell(e*3,-15,1.4,1.9,INK,0);
+    if(has('snout'))ell(0,-12.5,3.2,2.3,d,1.8);else if(K=='bird')ell(0,-12.5,3,1.8,d,1.8);
+    if(has('cheeks'))for(const e of[-1,1])ell(e*5.6,-12.5,1.6,1.1,d,0);
+    if(has('fangs'))for(const e of[-1,1])poly([[e*2,-11],[e*2.6,-9],[e*3.4,-11]],'#fff',1)}
+  }else{
+   if(has('hat'))poly([[-5,-15],[0,-26],[5,-15]],d,1.8);
+   if(has('flower'))ell(0,-19,3,3,a,1.8);
+   if(!bk){for(const e of[-1,1]){ell(e*3,-10,1.6,2,INK,0);if(has('cheeks'))ell(e*6,-6,1.7,1,d,0)}shape('M-1 -6Q0 -4.5 1 -6',null,1.5)}
+  }
+  spark();
+ }
+ g.restore();
+}
 // zeichnet ein Pet zentriert in ein Feld (Mitte cx,cy; passt in Größe sz)
 function petIcon(id,cx,cy,sz,t=0){const b=PETBOX[id]||[0,-10,24,24],k=sz/Math.max(b[2],b[3]);g.save();g.translate(cx-b[0]*k,cy-b[1]*k);drawPetArt(id,t,0,false,k);g.restore()}
 function wrapTxt(s,x,y,mw,size,col,lh){g.font='bold '+size+'px "Trebuchet MS",system-ui,sans-serif';let line='',n=0;for(const w of s.split(' ')){const t=line?line+' '+w:w;if(g.measureText(t).width>mw&&line){txt(line,x,y+n*lh,size,col,'center',0);line=w;n++}else line=t}if(line)txt(line,x,y+n*lh,size,col,'center',0);return y+(n+1)*lh}
@@ -586,7 +712,7 @@ function drawBin(x,y,s,open){ // kleine Mülltonne, open 0..1 hebt den Deckel
  g.lineWidth=2;g.beginPath();for(const v of[-3.5,0,3.5]){g.moveTo(v,-2);g.lineTo(v*.85,9)}g.stroke();
  g.save();g.translate(-10,-9);g.rotate(-open*1.1);g.fillStyle='#fff';g.beginPath();g.roundRect(0,-4,20,5,2);g.fill();g.lineWidth=2.5;g.stroke();g.beginPath();g.roundRect(6,-7,8,4,2);g.fill();g.stroke();g.restore();g.restore()}
 function petSell(id){
- const p=petBy(id);if(!p||testMode||petCnt(id)<1||ps.anim)return;
+ const p=petBy(id);if(!p||p.own||testMode||petCnt(id)<1||ps.anim)return;
  const pr=petPrice(p);petRem(id);P.coins+=pr;
  save();NET&&NET.flush&&NET.flush();ps.ask=null;ps.anim={id,pr,t0:time};beep(520,.05,'triangle',.05);
 }
@@ -628,7 +754,7 @@ function drawPets(){
   for(const[k,v]of Object.entries(sp.b)){box(lx+12,yy-12,lw-24,24,9,'#fff',0);txt(lab[k],lx+20,yy+1,14,INK,'left',0);txt(k=='mag'?'+'+v+' px':'+'+Math.round(v*100)+'%',lx+lw-20,yy+1,15,'#2e9c3c','right',0);yy+=28}
   if(dsc)wrapTxt(PETDESC[sp.id]||sp.info,cx,yy+8,lw-28,13,'#6b4a7a',17);
   btn(lx+10,ly+lh-54,lw-20-52,44,on?'Abwählen':'Ausrüsten',on?'#bfe6ff':'#5fc46a',()=>{P.pet=on?'':sp.id;refreshStats();pet.init=false;save()});
-  {const bx=lx+lw-10-44,by=ly+lh-54;buttons.push({x:bx,y:by,w:44,h:44,fn:()=>{if(!testMode&&!ps.anim)ps.ask=sp.id}});box(bx,by,44,44,12,'#e8584f');drawBin(bx+22,by+23,1,0)}
+  {const bx=lx+lw-10-44,by=ly+lh-54;buttons.push({x:bx,y:by,w:44,h:44,fn:()=>{if(!testMode&&!ps.anim&&!sp.own)ps.ask=sp.id}});box(bx,by,44,44,12,sp.own?'#b9b2c4':'#e8584f');drawBin(bx+22,by+23,1,0)}
  }else txt('Noch kein Haustier',cx,ly+lh/2,15,'#6b4a7a','center',0);
  // rechts: Lager, ein Feld pro Exemplar
  const rx=lx+lw+10,rw=x+w-10-rx,ry=ly,rh=lh,cols=Math.max(3,Math.floor((rw-10)/62)),cs=Math.floor((rw-10-(cols-1)*6)/cols);
@@ -773,7 +899,7 @@ function drawMarket(){
  // Angebote + eigene Liste
  const mine=mk.mine.map(r=>({r,kind:'mine'})),buy=mk.buy.map(r=>({r,kind:'buy'}));
  let items,sel=mk.sel;
- if(mk.pick){items=[];for(const k of['w','a','p'])for(const d of(k=='w'?WEAPONS:k=='a'?ARMOR:PETS)){const key=mkKey(k,d.id);if(mkCnt(k,d.id)>0)items.push({kind:'pick',k,d,key})}items.sort((a,b)=>b.d.rar-a.d.rar)}
+ if(mk.pick){items=[];for(const k of['w','a','p'])for(const d of(k=='w'?WEAPONS:k=='a'?ARMOR:PETS)){if(d.own)continue;const key=mkKey(k,d.id);if(mkCnt(k,d.id)>0)items.push({kind:'pick',k,d,key})}items.sort((a,b)=>b.d.rar-a.d.rar)}
  else items=[...mine,...buy];
  if(sel&&!items.some(o=>mkSame(o,sel)))sel=mk.sel=null;
  // links: Vorschau
@@ -1464,7 +1590,7 @@ addW('healer',[
  [16,'Morgenröte',5,'sun','#ff6f8f','burn'],[17,'Herz der Welt',5,'heart','#ff4f6d','leech']]);
 
 /* ---------- Inhalte: Waffenserien, Rüstungen, Zauber ---------- */
-RAR.push({n:'Göttlich',c:'#fff1a8',m:2.45,sell:1300},{n:'Kosmisch',c:'#3fe8ff',m:2.9,sell:3500},{n:'Transzendent',c:'#ff3df0',m:3.7,sell:9000});
+RAR.push({n:'Göttlich',c:'#fff1a8',m:2.45,sell:1300},{n:'Kosmisch',c:'#3fe8ff',m:2.9,sell:3500},{n:'Transzendent',c:'#ff3df0',m:3.7,sell:9000},{n:'Owner',c:'#ff8a1f',m:4.2,sell:0});
 // 8 Serien x 6 Formen je Klasse = 144 zusätzliche Waffen (alte IDs bleiben)
 const SERIES=[['Bronze',1,'#e0a060'],['Smaragd',2,'#4fe08a','leech'],['Magma',3,'#ff6a2b','burn'],['Sturm',3,'#ffe45c','bolt'],['Schatten',4,'#9b6bff','leech'],['Drachen',5,'#ff4f6d','burn'],['Seraphen',6,'#fff1a8','leech'],['Leeren',7,'#3fe8ff','bolt'],['Eis',2,'#bfeaff','frost'],['Giftzahn',3,'#8dff6a','leech'],['Gold',4,'#ffd23f','bolt'],['Blutmond',6,'#ff3b5c','leech']];
 const FORMS={warrior:[['sword','Klinge'],['axe','Axt'],['dagger','Dolch'],['spear','Speer'],['hammer','Hammer'],['scythe','Sense'],['great','Großschwert']],
@@ -2186,7 +2312,7 @@ async function giftSend(c,t,its){
  tpBusy=false;
 }
 const GT_TABS=[['w','Waffen'],['a','Rüstung'],['p','Pets'],['m','Reittiere'],['s','Zauber']],GT_MAX=10;
-function gtList(k){const src=k=='w'?WEAPONS:k=='a'?ARMOR:k=='p'?PETS:k=='m'?MOUNTS:SPELLS;return src.map(d=>k+':'+d.id).map(gtMeta).filter(Boolean).sort((a,b)=>b.rar-a.rar)}
+function gtList(k){const src=k=='w'?WEAPONS:k=='a'?ARMOR:k=='p'?PETS.filter(p=>!p.own):k=='m'?MOUNTS:SPELLS;return src.map(d=>k+':'+d.id).map(gtMeta).filter(Boolean).sort((a,b)=>b.rar-a.rar)}
 function drawGiftItems(){
  if(!isOwner()){state='play';return}
  g.fillStyle='rgba(22,14,40,.84)';g.fillRect(0,0,W,H);buttons=[];
@@ -2270,7 +2396,7 @@ function drawAdmin(){
  if(!isOwner()){state='title';return}
  const list=[['+10.000 Münzen',()=>P.coins+=1e4],['+1 Mio. Münzen',()=>P.coins+=1e6],['+1 Level',()=>adminLevel(1)],['+10 Level',()=>adminLevel(10)],
   ['Alle Waffen',()=>{for(const w of POOL.weapon())if(!P.owned.includes(w.id))P.owned.push(w.id)}],['Alle Rüstungen',()=>{for(const a of ARMOR)P.armor[a.id]=P.armor[a.id]||1}],
-  ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Haustiere',()=>{P.pets=PETS.map(p=>p.id);for(const q of PETS)P.petn[q.id]=Math.max(1,P.petn[q.id]||0);if(!P.pet)P.pet='minidrake';refreshStats()}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
+  ['Alle Zauber',()=>{for(const s of SPELLS)P.spells[s.id]=P.spells[s.id]||1}],['Alle Haustiere',()=>{P.pets=PETS.filter(p=>!p.own||petCnt(p.id)>0).map(p=>p.id);for(const q of PETS.filter(p=>!p.own))P.petn[q.id]=Math.max(1,P.petn[q.id]||0);if(!P.pet)P.pet='minidrake';refreshStats()}],['Alle Reittiere',()=>{P.mounts=MOUNTS.map(m=>m.id);P.mount=P.mount||'slime'}],
   ['Heilen + Tränke',()=>{P.hp=P.max;P.pot=10}],['Unverwundbar: '+(P.god?'An':'Aus'),()=>P.god=!P.god],
   ['Elite rufen',()=>spawn('wolf',P.x+110,P.y,zoneLevel(P.x,P.y),true)],['Truhen auffüllen',()=>P.chestT={}],
   ['Dungeons frei',()=>P.dun=60],['Fortschritt auf 0',adminReset,'#ff9a8f']];
@@ -2471,7 +2597,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1214h';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1215a';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
