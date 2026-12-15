@@ -325,17 +325,38 @@ function strike(e,d,nx,ny){
  if(fx=='bolt'&&Math.random()<.25){const o=nearestEnemy(170,e,e);if(o){for(let i=0;i<=10;i++)parts.push({x:e.x+(o.x-e.x)*i/10+rnd(-6,6),y:e.y+(o.y-e.y)*i/10+rnd(-6,6),vx:0,vy:0,t:.3,col:'#fff08a',s:8});hurtEnemy(o,d*.5,0,0)}}
 }
 function shoot(kind,dmg,speed,life,r){shots.push({x:P.x+P.fx*22,y:P.y-12+P.fy*22,vx:P.fx*speed,vy:P.fy*speed,t:life,mine:true,r,dmg,kind,col:kind=='fire'?'#ff7a2b':weapon().col})}
+// Waffentypen: r=Reichweite, d=Mindest-Blickwinkel (cos; klein = breiter Bogen), m=Schadensfaktor, kb=Rückstoß, stun=Betäubung, crit=Krit-Chance
+const WST={sword:{r:66,d:.15,m:1.1},dagger:{r:52,d:-.25,m:1.1,crit:.3},spear:{r:112,d:.8,m:1.2},axe:{r:72,d:-.35,m:.92},scythe:{r:90,d:-.6,m:.85},hammer:{r:64,d:.1,m:1.1,kb:620,stun:.9},great:{r:92,d:-.1,m:1.05}};
+function fireW(W,kind,dmg,sp,life,r,da,ex){const a=Math.atan2(P.fy,P.fx)+(da||0);shots.push({x:P.x+P.fx*22,y:P.y-12+P.fy*22,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,t:life,mine:true,r,dmg,kind,col:W.col,hit:new Set(),...ex})}
 function attack(){
  if(P.cd>0||!dismount())return;
- const wc=weapon().cls;
+ const W=weapon(),wc=W.cls,ty=W.type;
  if(wc=='warrior'){
-  aim(90);P.cd=.4*weapon().spd;P.atk=.2;beep(420,.09,'triangle',.05,-250);
+  const S=WST[ty]||WST.sword;
+  aim(Math.max(90,S.r+24));P.cd=.4*W.spd;P.atk=.2;beep(ty=='hammer'?200:ty=='dagger'?620:ty=='spear'?500:420,.09,'triangle',.05,-250);
   for(const e of enemies){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;
-   if(d<66+e.r&&(dx*P.fx+dy*P.fy)/d>.15)strike(e,power()*1.1*weapon().spd,dx/d,dy/d)}
+   if(d<S.r+e.r&&(dx*P.fx+dy*P.fy)/d>S.d){let m=S.m*W.spd;if(S.crit&&Math.random()<S.crit){m*=2;float(e.x,e.y-34,'Krit!','#ffe45c')}
+    strike(e,power()*m,dx/d,dy/d);if(S.kb&&e.kind!='king'){e.kx=dx/d*S.kb;e.ky=dy/d*S.kb}if(S.stun)e.cd=Math.max(e.cd||0,S.stun)}}
+  if(ty=='hammer'){shake=Math.max(shake||0,.12);rings.push({r:S.r,t:.25,col:W.col})}
  }else{
-  aim(300);P.atk=.2;
-  if(wc=='mage'){P.cd=.5*weapon().spd;shoot('bolt',power()*1.15*weapon().spd,420,.8,8);beep(700,.09,'sine',.07,-300)}
-  else{P.cd=.46*weapon().spd;shoot('light',power()*.9*weapon().spd,370,.75,9);beep(880,.1,'sine',.06,200)}
+  aim(300);P.atk=.2;const D=power()*(wc=='mage'?1.15:.9)*W.spd;
+  if(wc=='mage'){P.cd=.5*W.spd;beep(ty=='skull'?300:ty=='flame'?420:700,.09,'sine',.07,-300);
+   if(ty=='crystal'){fireW(W,'bolt',D*.58,480,.7,6,-.07);fireW(W,'bolt',D*.58,480,.7,6,.07)}
+   else if(ty=='star'){for(const a of[-.26,0,.26])fireW(W,'bolt',D*.42,400,.8,6,a)}
+   else if(ty=='eye')fireW(W,'bolt',D*.8,520,.7,8,0,{pen:4});
+   else if(ty=='flame')fireW(W,'bolt',D*1.1,300,.9,12,0,{xf:'burn'});
+   else if(ty=='skull')fireW(W,'bolt',D*1.15,330,1.1,9,0,{home:1});
+   else if(ty=='shroom')fireW(W,'bolt',D,260,1.2,11,0,{xf:'poison'});
+   else fireW(W,'bolt',D,420,.8,8)}
+  else{P.cd=.46*W.spd;beep(880,.1,'sine',.06,200);
+   if(ty=='bell'){const R=120;for(const e of enemies){if(e.dead)continue;const dx=e.x-P.x,dy=e.y-P.y,d=Math.hypot(dx,dy)||1;if(d<R+e.r)strike(e,D*.9,dx/d,dy/d)}P.hp=Math.min(P.max,P.hp+P.max*.02);rings.push({r:R,t:.35,col:W.col});burst(P.x,P.y-10,W.col,14,200);beep(1100,.15,'sine',.06,-200)}
+   else if(ty=='heart')fireW(W,'light',D*.9,370,.75,9,0,{hl:.02});
+   else if(ty=='lantern')fireW(W,'light',D*1.1,280,1,13,0,{hl:.03});
+   else if(ty=='rose'){for(const a of[-.2,0,.2])fireW(W,'light',D*.4,400,.7,6,a,{hl:.006})}
+   else if(ty=='moon')fireW(W,'light',D*.85,360,.8,9,0,{pen:3});
+   else if(ty=='sun')fireW(W,'light',D*1.2,300,.9,12,0,{xf:'burn'});
+   else if(ty=='wing'){for(const a of[-.09,.09])fireW(W,'light',D*.55,460,.7,7,a,{hl:.01})}
+   else fireW(W,'light',D,430,.7,8)}
  }
 }
 function skill(){
@@ -1429,13 +1450,14 @@ function bossAI(e,Tg,d,dt){
 function simShots(dt){
  for(const s of shots){
   if(s.hz){s.t-=dt;if(s.t<=0)hzBoom(s);continue}
+  if(s.home&&s.mine){const q=nearestEnemy(300,s);if(q){const sp=Math.hypot(s.vx,s.vy),dx=q.x-s.x,dy=q.y-s.y-6,l=Math.hypot(dx,dy)||1,k=Math.min(1,dt*4);s.vx+=(dx/l*sp-s.vx)*k;s.vy+=(dy/l*sp-s.vy)*k}}
   s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;
   if(s.mine){parts.push({x:s.x+rnd(-4,4),y:s.y+rnd(-4,4),vx:0,vy:0,t:.22,col:Math.random()<.5?s.col:'#fff6c2',s:s.kind=='fire'?9:6});
    const wall=solidAt(s.x,s.y+10)&&map[id(clamp(Math.floor(s.x/T),0,MW-1),clamp(Math.floor((s.y+10)/T),0,MH-1))]!=2;if(wall)s.t=0;
    if(s.kind=='lance'){around(s.x,s.y+10,s.r,e=>{if(!s.hit.has(e)){s.hit.add(e);spellHit(e,s.dmg,0,0)}});continue}
-   const hit=enemies.find(e=>!e.dead&&Math.hypot(e.x-s.x,e.y-s.y-6)<e.r+s.r);
+   const hit=enemies.find(e=>!e.dead&&!(s.hit&&s.hit.has(e))&&Math.hypot(e.x-s.x,e.y-s.y-6)<e.r+s.r);
    if(s.kind=='fire'&&(hit||s.t<=0)){for(const e of enemies)if(!e.dead&&Math.hypot(e.x-s.x,e.y-s.y)<85+e.r){const d=Math.hypot(e.x-s.x,e.y-s.y)||1;strike(e,s.dmg,(e.x-s.x)/d,(e.y-s.y)/d)}burst(s.x,s.y,'#ff9f1c',36,320);rings.push({x:s.x,y:s.y,r:85,t:.4,col:'#ffd23f'});shake=.2;beep(90,.3,'sawtooth',.08,-50);s.t=0}
-   else if(hit){const l=Math.hypot(s.vx,s.vy);strike(hit,s.dmg,s.vx/l,s.vy/l);if(s.kind=='light')P.hp=Math.min(P.max,P.hp+P.max*.012);burst(s.x,s.y,s.col,8,150);s.t=0}}
+   else if(hit){const l=Math.hypot(s.vx,s.vy);strike(hit,s.dmg,s.vx/l,s.vy/l);if(s.kind=='light')P.hp=Math.min(P.max,P.hp+P.max*(s.hl||.012));if(s.xf=='burn'||s.xf=='poison'){hit.burn=2.5;hit.bt=.5}if(s.xf=='poison')hit.slow=2.5;burst(s.x,s.y,s.col,8,150);if(s.pen>0){s.pen--;s.hit.add(hit)}else s.t=0}}
   else if(!(DG&&DG.coop&&!DG.coop.host)){
    if(Math.hypot(P.x-s.x,P.y-10-s.y)<P.r+s.r){hurtPlayer(s.dmg,s.x,s.y);s.t=0}
    else if(DG&&DG.coop)for(const u of DG.coop.tg||[])if(Math.hypot(u.x-s.x,u.y-10-s.y)<u.r+s.r){coopHurt(u,s.dmg,s.x,s.y);s.t=0;break}
@@ -1712,7 +1734,9 @@ function drawHero(dir,flip,walk,atk,ang,cls=P.cls||'warrior',gear=P.gear){
  const mainArm=()=>{
   const sx=side?1:(back?11:-11);
   let hx,hy,a;
-  if(swing!==null){a=swing;hx=sx*.4+Math.cos(a)*13;hy=-9+Math.sin(a)*10}
+  if(swing!==null&&war&&weapon().type=='spear'){const p=1-atk/.2,k=6+20*Math.sin(Math.min(1,p)*Math.PI);a=localAng;hx=sx*.4+Math.cos(a)*k;hy=-9+Math.sin(a)*k*.8}
+  else if(swing!==null&&war&&weapon().type=='dagger'){const p=1-atk/.2,k=8+10*Math.sin(Math.min(1,p)*Math.PI);a=localAng+Math.sin(p*18)*.35;hx=sx*.4+Math.cos(a)*k;hy=-9+Math.sin(a)*k*.8}
+  else if(swing!==null){a=swing;hx=sx*.4+Math.cos(a)*13;hy=-9+Math.sin(a)*10}
   else{hx=side?(war?9-step*4:18-step*2):(back?17:-17);hy=-5+(side?0:step*2);a=war?(side?-.35:(back?-1.15:-1.99)):(side?-1.2:-1.5)}
   g.lineCap='round';g.beginPath();g.moveTo(sx,-13);g.lineTo(hx,hy);g.strokeStyle=INK;g.lineWidth=10;g.stroke();g.strokeStyle=TUNIC;g.lineWidth=5;g.stroke();
   heldWeapon(weapon(),hx,hy,a);
@@ -2597,7 +2621,7 @@ function dgRestore(){
 function dgLeave(){if(!DG)return;const srv=DG.srv,host=DG.coop&&DG.coop.host;if(DG.coop&&window.NET?.coopClear)NET.coopClear(host);dgCollect();dgRestore();if(srv&&window.NET?.toFarm)NET.toFarm();P.hp=P.hp>0?P.hp:P.max;P.inv=2;P.shield=0;state='play';joy=null;held=null;save()}
 function dgAgain(i){if(grpSize()>1){dgSel=i;dgLeave();openDungeon()}else dgStart(i)}
 /* ---------- Koop-Dungeon: Host (Gruppenleiter) simuliert, Gäste bekommen Gegner, HP und Schüsse ---------- */
-const KK=Object.keys(KINDS),BUILD='1215a';API.BUILD=BUILD;
+const KK=Object.keys(KINDS),BUILD='1215b';API.BUILD=BUILD;
 const ctg={};
 function coopTargets(){
  const n=NETS(),out=[];if(!n||!n.run)return out;const mem=party();
